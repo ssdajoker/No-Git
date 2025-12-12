@@ -24,7 +24,12 @@ def test_derive_docs_updates_blocks(tmp_path: Path):
     (repo / "seed.txt").write_text("seed", encoding="utf-8")
     subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
     subprocess.run(["git", "commit", "-m", "chore: seed"], cwd=repo, check=True)
-    (repo / "README.md").write_text("# Title\n\n<!-- NOGIT:BEGIN Status Summary --><!-- NOGIT:END Status Summary -->\n", encoding="utf-8")
+    (repo / "README.md").write_text(
+        "# Title\n\n<!-- NOGIT:BEGIN Status Summary --><!-- NOGIT:END Status Summary -->\n"
+        "<!-- NOGIT:BEGIN Command Index --><!-- NOGIT:END Command Index -->\n"
+        "<!-- NOGIT:BEGIN Mommy Quickstart --><!-- NOGIT:END Mommy Quickstart -->\n",
+        encoding="utf-8",
+    )
     (repo / "docs").mkdir()
     (repo / "docs" / "SETUP.md").write_text("<!-- NOGIT:BEGIN CLI Quickstart --><!-- NOGIT:END CLI Quickstart -->\n", encoding="utf-8")
 
@@ -44,6 +49,8 @@ def test_derive_docs_updates_blocks(tmp_path: Path):
     readme_content = outputs[repo / "README.md"]
     assert "Status Summary" in readme_content
     assert "Project: Demo" in readme_content
+    assert "Command Index" in readme_content
+    assert "Mommy Quickstart" in readme_content
     quickstart_content = outputs[repo / "docs" / "SETUP.md"]
     assert "CLI Quickstart" in quickstart_content
     assert "python -m nogit fix" in quickstart_content

@@ -25,12 +25,14 @@ def test_fix_and_verify_and_release(tmp_path: Path):
 
     state_path = repo / "nogit_state.yaml"
     state_path.write_text(
-        """project: Demo\nlineage: main\nversion: 0.2.0\nphase: 3\nstatus: ready\nbackend:\n  type: git\n  trunk: main\n  repo_path: .\ngates:\n  tests_command: python3 -c \"print('ok')\"\n  require_green_for_release: true\nderivation:\n  ignore_types: [chore]\n""",
+        """project: Demo\nlineage: main\nversion: 0.2.0\nphase: 3\nstatus: ready\nbackend:\n  type: git\n  trunk: main\n  repo_path: .\n  tag_prefix: v\ngates:\n  tests_command: python3 -c \"print('ok')\"\n  require_green_for_release: true\n  require_clean_worktree_for_release: true\nderivation:\n  timezone: UTC\n  ignore_types: [chore]\n  section_order: [Added, Changed, Fixed, Removed]\n""",
         encoding="utf-8",
     )
 
     code = cli.main(["--state", str(state_path), "fix"])
     assert code == 0
+    assert (repo / "reports" / "nogit_purpose_map.json").exists()
+    assert (repo / "reports" / "nogit_audit.md").exists()
     code = cli.main(["--state", str(state_path), "verify"])
     assert code == 0
 

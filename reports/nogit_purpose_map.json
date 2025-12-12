@@ -1,0 +1,13 @@
+{
+  "backend": "git",
+  "docs_blocks": [
+    "README.md",
+    "docs/SETUP.md"
+  ],
+  "phase": 3,
+  "project": "No-git Playground",
+  "status": "in-progress",
+  "tags": [],
+  "trunk": "main",
+  "version": "0.1.0"
+}

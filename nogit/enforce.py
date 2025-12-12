@@ -3,6 +3,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterable, List, Tuple
+import json
 
 from .derive.changelog import derive_changelog
 from .derive.docs import derive_docs
@@ -30,6 +31,33 @@ def derive_outputs(state: State) -> Dict[Path, str]:
     outputs[root / "CHANGELOG.md"] = changelog
     docs_outputs = derive_docs(state, adapter, root / "README.md", extra_block_targets=(root / "docs" / "SETUP.md",))
     outputs.update(docs_outputs)
+    reports_dir = root / state.derivation.reports_dir
+    purpose_path = reports_dir / state.derivation.purpose_map_json
+    audit_path = reports_dir / state.derivation.audit_markdown
+    purpose_map = {
+        "project": state.project,
+        "version": state.version,
+        "phase": state.phase,
+        "status": state.status,
+        "backend": state.backend.type,
+        "trunk": state.backend.trunk,
+        "tags": adapter.get_tags(),
+        "docs_blocks": [str(path.relative_to(root)) for path in sorted(docs_outputs.keys(), key=lambda p: str(p))],
+    }
+    audit_lines = [
+        f"# No-git Audit for {state.project}",
+        f"- Phase: {state.phase}",
+        f"- Version: {state.version}",
+        f"- Status: {state.status}",
+        f"- Backend: {state.backend.type} (trunk={state.backend.trunk})",
+        "",
+        "Derived artifacts:",
+    ]
+    for path in sorted(outputs.keys(), key=lambda p: str(p)):
+        audit_lines.append(f"- {path.relative_to(root)}")
+    audit_lines.append("")
+    outputs[purpose_path] = json.dumps(purpose_map, indent=2, sort_keys=True) + "\n"
+    outputs[audit_path] = "\n".join(audit_lines).rstrip() + "\n"
     return outputs
 
 
@@ -97,6 +125,10 @@ def mommy_guidance(state: State, drift: Iterable[Path], command: str) -> str:
         suggestions = ["python -m nogit fix" if drift_list else "python -m nogit release", "git status", "git push"]
     elif command == "fix":
         suggestions = ["python -m nogit verify", "git status", "pytest -q"]
+    elif command == "audit":
+        suggestions = ["python -m nogit fix", "python -m nogit verify", "python -m nogit release"]
+    elif command == "doctor":
+        suggestions = ["python -m nogit guide", "python -m nogit verify", "python -m nogit audit"]
     else:
         suggestions = ["git status", "python -m nogit verify", "git push"]
     lines = ["Mommy mode engaged. Here's your cozy roadmap:"]
@@ -107,4 +139,26 @@ def mommy_guidance(state: State, drift: Iterable[Path], command: str) -> str:
     return "\n".join(lines)
 
 
-__all__ = ["verify", "fix", "release", "mommy_guidance", "derive_outputs", "detect_drift"]
+def doctor(state: State) -> List[str]:
+    adapter = get_adapter(state.backend.repo_path)
+    findings: List[str] = []
+    findings.append("State valid ✓")
+    try:
+        branch = adapter.current_branch()
+        findings.append(f"Current branch: {branch}")
+    except Exception:
+        findings.append("Unable to read current branch")
+    clean = adapter.is_clean()
+    findings.append(f"Working tree clean: {'yes' if clean else 'no'}")
+    findings.append(f"Tests command: {state.gates.tests_command}")
+    return findings
+
+
+def audit(state: State) -> Dict[Path, str]:
+    outputs = derive_outputs(state)
+    reports = {path: content for path, content in outputs.items() if state.derivation.reports_dir in str(path)}
+    _write_outputs(reports)
+    return reports
+
+
+__all__ = ["verify", "fix", "release", "mommy_guidance", "derive_outputs", "detect_drift", "doctor", "audit"]

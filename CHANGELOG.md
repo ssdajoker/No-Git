@@ -7,3 +7,4 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - Initialize repository
+- Simplify git engine and cleanup

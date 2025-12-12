@@ -36,6 +36,21 @@ def test_invalid_phase():
         State.from_dict(data)
 
 
+def test_invalid_timezone():
+    data = {
+        "project": "x",
+        "lineage": "y",
+        "version": "1.0.0",
+        "phase": 1,
+        "status": "ok",
+        "backend": {"type": "git"},
+        "gates": {"tests_command": "echo"},
+        "derivation": {"timezone": "PST"},
+    }
+    with pytest.raises(StateValidationError):
+        State.from_dict(data)
+
+
 def test_valid_state():
     data = {
         "project": "x",
@@ -43,12 +58,15 @@ def test_valid_state():
         "version": "1.2.3",
         "phase": 2,
         "status": "ok",
-        "backend": {"type": "git", "trunk": "main"},
+        "backend": {"type": "git", "trunk": "main", "tag_prefix": "v"},
         "gates": {"tests_command": "echo"},
-        "derivation": {"tag_prefix": "v", "ignore_types": ["chore"]},
+        "derivation": {
+            "timezone": "UTC",
+            "ignore_types": ["chore"],
+            "section_order": ["Added", "Changed", "Fixed", "Removed"],
+        },
     }
     state = State.from_dict(data)
     assert state.version == "1.2.3"
-    assert state.derivation.tag_prefix == "v"
     assert state.derivation.ignore_types == ("chore",)
     assert SEMVER_RE.match(state.version)

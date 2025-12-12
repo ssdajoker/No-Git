@@ -17,7 +17,7 @@ CATEGORIES = {
 }
 
 
-def categorize_commit(message: str, ignore: Tuple[str, ...] = ()) -> Optional[Tuple[str, str]]:
+def categorize_commit(message: str, ignore: Tuple[str, ...] = (), type_map: Dict[str, str] = CATEGORIES) -> Optional[Tuple[str, str]]:
     head = message.split("\n", 1)[0]
     if ":" in head:
         prefix, rest = head.split(":", 1)
@@ -25,26 +25,21 @@ def categorize_commit(message: str, ignore: Tuple[str, ...] = ()) -> Optional[Tu
         rest = rest.strip()
         if prefix in ignore:
             return None
-        category = CATEGORIES.get(prefix, "Changed")
+        category = type_map.get(prefix, "Changed")
         return category, rest or head
     return "Changed", head.strip()
 
 
-def _render_category(title: str, commits: List[Commit], ignore: Tuple[str, ...]) -> List[str]:
+def _render_category(commits: List[Commit], ignore: Tuple[str, ...], type_map: Dict[str, str]) -> Dict[str, List[str]]:
     lines: List[str] = []
     categorized: Dict[str, List[str]] = {}
     for commit in commits:
-        result = categorize_commit(commit.message, ignore=ignore)
+        result = categorize_commit(commit.message, ignore=ignore, type_map=type_map)
         if result is None:
             continue
         category, msg = result
         categorized.setdefault(category, []).append(msg)
-    for category in sorted(categorized.keys()):
-        lines.append(f"### {category}")
-        for msg in categorized[category]:
-            lines.append(f"- {msg}")
-        lines.append("")
-    return lines
+    return categorized
 
 
 def _section_header(title: str, date: Optional[datetime]) -> str:
@@ -56,6 +51,8 @@ def _section_header(title: str, date: Optional[datetime]) -> str:
 
 def derive_changelog(state: State, adapter: VCSAdapter) -> str:
     ignore = state.derivation.ignore_types
+    section_order = state.derivation.section_order
+    type_map = state.derivation.type_map
     lines: List[str] = [
         "# Changelog",
         "All notable changes to this project will be documented in this file.",
@@ -68,7 +65,13 @@ def derive_changelog(state: State, adapter: VCSAdapter) -> str:
     unreleased_commits = sorted(unreleased_commits, key=lambda c: c.timestamp)
     lines.append(_section_header("Unreleased", None))
     if unreleased_commits:
-        lines.extend(_render_category("Unreleased", unreleased_commits, ignore))
+        categorized = _render_category(unreleased_commits, ignore, type_map)
+        for category in section_order:
+            if category in categorized:
+                lines.append(f"### {category}")
+                for msg in categorized[category]:
+                    lines.append(f"- {msg}")
+                lines.append("")
     else:
         lines.append("(no changes)")
         lines.append("")
@@ -85,7 +88,13 @@ def derive_changelog(state: State, adapter: VCSAdapter) -> str:
     for tag, commits, tag_date in reversed(tag_sections):
         lines.append(_section_header(tag, tag_date))
         if commits:
-            lines.extend(_render_category(tag, commits, ignore))
+            categorized = _render_category(commits, ignore, type_map)
+            for category in section_order:
+                if category in categorized:
+                    lines.append(f"### {category}")
+                    for msg in categorized[category]:
+                        lines.append(f"- {msg}")
+                    lines.append("")
         else:
             lines.append("(no changes)")
             lines.append("")

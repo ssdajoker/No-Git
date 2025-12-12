@@ -90,6 +90,28 @@ def command_release(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_doctor(args: argparse.Namespace) -> int:
+    state = load_state(Path(args.state))
+    findings = enforce.doctor(state)
+    print("Doctor report:")
+    for line in findings:
+        print(f"- {line}")
+    if mommy_enabled(args):
+        print(enforce.mommy_guidance(state, [], "doctor"))
+    return 0
+
+
+def command_audit(args: argparse.Namespace) -> int:
+    state = load_state(Path(args.state))
+    reports = enforce.audit(state)
+    print("Generated audit reports:")
+    for path in sorted(reports.keys(), key=lambda p: str(p)):
+        print(f"- {path}")
+    if mommy_enabled(args):
+        print(enforce.mommy_guidance(state, reports.keys(), "audit"))
+    return 0
+
+
 def command_guide(args: argparse.Namespace) -> int:
     state = load_state(Path(args.state), allow_init=True)
     outputs = enforce.derive_outputs(state)
@@ -119,6 +141,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("fix", help="Apply derived outputs to disk")
     sub.add_parser("verify", help="Validate derived outputs and run tests")
     sub.add_parser("release", help="Verify and tag a release")
+    sub.add_parser("doctor", help="Check environment and setup")
+    sub.add_parser("audit", help="Generate purpose map and audit report")
     sub.add_parser("guide", help="Friendly guidance on status and next steps")
     return parser
 
@@ -133,6 +157,10 @@ def main(argv: Optional[list] = None) -> int:
         return command_verify(args)
     if command == "release":
         return command_release(args)
+    if command == "doctor":
+        return command_doctor(args)
+    if command == "audit":
+        return command_audit(args)
     if command == "guide":
         return command_guide(args)
     parser.print_help()

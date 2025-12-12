@@ -6,11 +6,31 @@ status: in-progress
 backend:
   type: git
   trunk: main
+  tag_prefix: v
 gates:
   tests_command: pytest -q
   require_green_for_release: true
+  require_clean_worktree_for_release: true
 derivation:
-  tag_prefix: v
+  timezone: UTC
   ignore_types: []
+  section_order:
+    - Added
+    - Changed
+    - Fixed
+    - Removed
+  type_map:
+    feat: Added
+    fix: Fixed
+    docs: Changed
+    refactor: Changed
+    perf: Changed
+    test: Changed
+    ci: Changed
+    chore: Changed
+    revert: Removed
   docs_blocks:
     cli: docs/SETUP.md
+  reports_dir: reports
+  purpose_map_json: nogit_purpose_map.json
+  audit_markdown: nogit_audit.md
