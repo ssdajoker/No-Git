@@ -9,3 +9,5 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - Initialize repository
 - Simplify git engine and cleanup
+- Embed full No-git context pack
+- Enforce verify rules and richer audit

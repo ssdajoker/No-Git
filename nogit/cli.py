@@ -60,15 +60,18 @@ def command_verify(args: argparse.Namespace) -> int:
         result = enforce.verify(state)
     except SystemExit as exc:  # tests failure bubble up here
         code = int(exc.code) if isinstance(exc.code, int) else 1
+        print("Tests failed during verify. Run your tests locally, fix failures, then retry `python -m nogit verify`.")
         if mommy_enabled(args):
             print(enforce.mommy_guidance(state, [], "verify"))
         return code
     if result.drift_paths:
-        print("Drift detected:")
+        print("Drift detected (verify is non-mutating). Run `python -m nogit fix` to regenerate:")
         for path in result.drift_paths:
             print(f"- {path}")
         if mommy_enabled(args):
             print(enforce.mommy_guidance(state, result.drift_paths, "verify"))
+        else:
+            print("Next: python -m nogit fix && python -m nogit verify")
         return 1
     if mommy_enabled(args):
         print(enforce.mommy_guidance(state, result.drift_paths, "verify"))
@@ -81,8 +84,13 @@ def command_release(args: argparse.Namespace) -> int:
     try:
         enforce.release(state)
     except SystemExit as exc:
+        msg = str(exc)
+        if msg:
+            print(msg)
         if mommy_enabled(args):
             print(enforce.mommy_guidance(state, [], "release"))
+        else:
+            print("Next: ensure clean tree (`git status`), run `python -m nogit fix`, then `python -m nogit verify`.")
         return int(exc.code) if isinstance(exc.code, int) else 1
     if mommy_enabled(args):
         print(enforce.mommy_guidance(state, [], "release"))
