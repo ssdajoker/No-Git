@@ -7,7 +7,7 @@
 - Status: in-progress
 - Backend: git (trunk=main)
 - Last tag: (none)
-- Unreleased commits: 11
+- Unreleased commits: 12
 <!-- NOGIT:END Status Summary -->
 <!-- NOGIT:BEGIN Command Index -->
 - nogit guide: Show phase rail position and next steps

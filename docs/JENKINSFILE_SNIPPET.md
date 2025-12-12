@@ -32,3 +32,64 @@ pipeline {
   }
 }
 ```
+
+## Gauntlet (tiered) pipeline
+
+```groovy
+// Jenkinsfile (snippet)
+// Assumes python + git available on agent
+pipeline {
+  agent any
+  options { timestamps() }
+
+  environment {
+    PYTHONUNBUFFERED = "1"
+    NOGIT_MOMMY = "0"
+  }
+
+  stages {
+    stage('Checkout') {
+      steps {
+        checkout scm
+        sh 'git fetch --tags --force || true'
+      }
+    }
+
+    stage('Setup') {
+      steps {
+        sh '''
+          set -e
+          python3 -V
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -e .
+          python3 -m pip install pytest pyyaml
+        '''
+      }
+    }
+
+    stage('Gauntlet') {
+      steps {
+        script {
+          def ref = sh(script: "git describe --tags --exact-match 2>/dev/null || true", returnStdout: true).trim()
+          def isTag = ref.startsWith("v")
+          def isPR = env.CHANGE_ID != null
+
+          // PR: 0-1, main: 0-3, tag: 0-5
+          def maxTier = isTag ? 5 : (isPR ? 1 : 3)
+
+          for (int t = 0; t <= maxTier; t++) {
+            sh "python3 -m nogit gauntlet --tier ${t} --seal"
+          }
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      archiveArtifacts artifacts: 'reports/**, dist/**, .nogit_cache.json', allowEmptyArchive: true
+      junit allowEmptyResults: true, testResults: '**/junit*.xml'
+    }
+  }
+}
+```

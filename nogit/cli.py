@@ -11,6 +11,7 @@ from . import enforce
 from .state import State, StateValidationError
 from .guidance import format_guidance
 from .ci import emit_event, ingest_event, load_latest_event
+from .lock import file_lock
 from .policy import decide
 from .vcs.git_cli import get_adapter
 
@@ -87,7 +88,9 @@ def _bundle_can_create(state: State) -> bool:
 
 def command_fix(args: argparse.Namespace) -> int:
     state = load_state(Path(args.state), allow_init=True)
-    result = enforce.fix(state)
+    lock_path = Path(".nogit.lock")
+    with file_lock(lock_path):
+        result = enforce.fix(state)
     if mommy_enabled(args):
         print(format_guidance(state, "fix", drift=result.drift_paths))
     if result.drift_paths:
@@ -132,11 +135,12 @@ def command_verify(args: argparse.Namespace) -> int:
 def command_release(args: argparse.Namespace) -> int:
     state = load_state(Path(args.state))
     try:
-        enforce.release(state)
-        # policy: require capsule when transport mode not online
-        if state.transport.mode != "online" and state.transport.require_capsule_for_release:
-            print("Transport policy: creating release capsule (bundle).")
-            command_handoff_bundle(args)
+        with file_lock(Path(".nogit.lock")):
+            enforce.release(state)
+            # policy: require capsule when transport mode not online
+            if state.transport.mode != "online" and state.transport.require_capsule_for_release:
+                print("Transport policy: creating release capsule (bundle).")
+                command_handoff_bundle(args)
     except SystemExit as exc:
         msg = str(exc)
         if msg:
@@ -269,6 +273,37 @@ def command_decide(args: argparse.Namespace) -> int:
     for line in decision.as_lines():
         print(line)
     return 0
+
+
+def command_gauntlet(args: argparse.Namespace) -> int:
+    state = load_state(Path(args.state))
+    tier = int(getattr(args, "tier", 0))
+    seal = getattr(args, "seal", False)
+    adapter_root = Path(get_adapter(state.backend.repo_path).root_path)
+    reports_dir = adapter_root / "reports"
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    success = True
+    try:
+        if tier >= 0:
+            code = command_verify(args)
+            success = success and (code == 0)
+        if tier >= 1:
+            ci_out = reports_dir / "ci" / "nogit_ci_event.json"
+            emit_event(state, ci_out)
+        if tier >= 2:
+            command_capsule(argparse.Namespace(state=args.state, capsule_command="build"))
+        if tier >= 3:
+            command_audit(argparse.Namespace(state=args.state, mega=True, mommy=False))
+        if tier >= 4:
+            command_endrun(args)
+        if tier >= 5:
+            command_decide(argparse.Namespace(state=args.state, goal="ship"))
+    finally:
+        if success and seal:
+            print("┌──────────────────────────┐")
+            print("│ NO-GIT ✔ GAUNTLET PASSED │")
+            print("└──────────────────────────┘")
+    return 0 if success else 1
 
 
 def command_net(args: argparse.Namespace) -> int:
@@ -421,14 +456,15 @@ def command_capsule(args: argparse.Namespace) -> int:
     out_dir = adapter_root / state.transport.output_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     if args.capsule_command == "build":
-        result = enforce.verify(state)
-        if result.drift_paths:
-            enforce.fix(state)
+        with file_lock(Path(".nogit.lock")):
             result = enforce.verify(state)
             if result.drift_paths:
-                print("Unable to build capsule: drift persists.")
-                return 1
-        bundle_code = command_handoff_bundle(args)
+                enforce.fix(state)
+                result = enforce.verify(state)
+                if result.drift_paths:
+                    print("Unable to build capsule: drift persists.")
+                    return 1
+            bundle_code = command_handoff_bundle(args)
         if bundle_code != 0:
             return bundle_code
         snapshot = {
@@ -555,6 +591,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     decide_parser = sub.add_parser("decide", help="Policy-based decision helper")
     decide_parser.add_argument("--goal", default="ship", help="Goal (e.g., ship, verify)")
+
+    gauntlet = sub.add_parser("gauntlet", help="Run gauntlet tiers")
+    gauntlet.add_argument("--tier", type=int, default=0, help="Tier level (0-5)")
+    gauntlet.add_argument("--seal", action="store_true", help="Print ASCII seal on success")
     return parser
 
 
@@ -595,6 +635,8 @@ def main(argv: Optional[list] = None) -> int:
         return command_capsule(args)
     if command == "decide":
         return command_decide(args)
+    if command == "gauntlet":
+        return command_gauntlet(args)
     if command == "endrun":
         return command_endrun(args)
     parser.print_help()

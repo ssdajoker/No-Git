@@ -10,6 +10,7 @@ All notable changes to this project will be documented in this file.
 - Transport handoff bundles and mbox
 - Transport policy enforcement
 - harden bundle workflow and capsule helpers
+- add policy decide, GitEngine tests, and CI artifact checksums
 
 ### Changed
 - Simplify git engine and cleanup
