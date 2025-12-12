@@ -22,7 +22,9 @@ def test_handoff_bundle(tmp_path: Path):
         """project: Demo\nlineage: main\nversion: 0.6.0\nphase: 3\nstatus: ready\nbackend:\n  type: git\n  trunk: main\n  repo_path: .\n  tag_prefix: v\ngates:\n  tests_command: python3 -c \"print('ok')\"\n  require_green_for_release: true\n  require_clean_worktree_for_release: true\n  coverage:\n    enabled: false\n    min_percent: null\ntransport:\n  mode: offline\n  preferred: bundle\n  bundle_refs: --all\n  include_tags: true\n  output_dir: dist\n  name_template: \"demo-{version}-{sha}\"\n  handoff_instructions: true\nderivation:\n  timezone: UTC\n  ignore_types: []\n  section_order: [Added, Changed, Fixed, Removed]\n""",
         encoding="utf-8",
     )
-
+    cli.main(["--state", str(state_path), "fix"])
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "chore: apply nogit outputs")
     code = cli.main(["--state", str(state_path), "handoff", "bundle"])
     assert code == 0
     bundle = repo / "dist"

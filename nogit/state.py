@@ -137,6 +137,10 @@ class TransportConfig:
     output_dir: str = "dist"
     name_template: str = "{project}-{version}-{sha}"
     handoff_instructions: bool = True
+    allow_remote_ops: bool = False
+    require_capsule_for_release: bool = True
+    required_refs: str = "--all"
+    require_signed_tags: bool = False
 
     @staticmethod
     def from_dict(data: Optional[Dict[str, Any]]) -> "TransportConfig":
@@ -150,6 +154,10 @@ class TransportConfig:
         output_dir = data.get("output_dir", "dist")
         name_template = data.get("name_template", "{project}-{version}-{sha}")
         handoff_instructions = bool(data.get("handoff_instructions", True))
+        allow_remote_ops = bool(data.get("allow_remote_ops", False))
+        require_capsule_for_release = bool(data.get("require_capsule_for_release", True))
+        required_refs = data.get("required_refs", "--all")
+        require_signed_tags = bool(data.get("require_signed_tags", False))
         return TransportConfig(
             mode=str(mode),
             preferred=str(preferred),
@@ -158,6 +166,10 @@ class TransportConfig:
             output_dir=str(output_dir),
             name_template=str(name_template),
             handoff_instructions=handoff_instructions,
+            allow_remote_ops=allow_remote_ops,
+            require_capsule_for_release=require_capsule_for_release,
+            required_refs=str(required_refs),
+            require_signed_tags=require_signed_tags,
         )
 
 

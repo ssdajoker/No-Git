@@ -9,7 +9,7 @@ This repository is used to exercise the No-git workflow. All work should be done
 - Status: in-progress
 - Backend: git (trunk=main)
 - Last tag: (none)
-- Unreleased commits: 8
+- Unreleased commits: 10
 <!-- NOGIT:END Status Summary -->
 
 <!-- NOGIT:BEGIN Command Index -->

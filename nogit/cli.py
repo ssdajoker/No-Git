@@ -104,6 +104,10 @@ def command_release(args: argparse.Namespace) -> int:
     state = load_state(Path(args.state))
     try:
         enforce.release(state)
+        # policy: require capsule when transport mode not online
+        if state.transport.mode != "online" and state.transport.require_capsule_for_release:
+            print("Transport policy: creating release capsule (bundle).")
+            command_handoff_bundle(args)
     except SystemExit as exc:
         msg = str(exc)
         if msg:
@@ -236,6 +240,10 @@ def command_push(args: argparse.Namespace) -> int:
     verify_code = command_verify(args)
     if verify_code != 0:
         return verify_code
+    state = load_state(Path(args.state))
+    if state.transport.mode == "offline" and not state.transport.allow_remote_ops:
+        print("Transport policy: push disallowed in offline mode. Use `nogit handoff bundle` instead.")
+        return 1
     net = command_net(args)
     if net != 0:
         print("Network blocked. Create a bundle with `git bundle create nogit.bundle --all` and transfer manually.")
@@ -251,6 +259,11 @@ def _bundle_name(state: State, sha: str) -> str:
 
 def command_handoff_bundle(args: argparse.Namespace) -> int:
     state = load_state(Path(args.state))
+    # ensure derived outputs committed before bundling
+    drift_check = enforce.verify(state)
+    if drift_check.drift_paths:
+        print("Drift detected; run `python -m nogit fix` and commit before handoff.")
+        return 1
     adapter_root = Path(get_adapter(state.backend.repo_path).root_path)
     sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=adapter_root, check=True, capture_output=True, text=True).stdout.strip()
     name = _bundle_name(state, sha)
