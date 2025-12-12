@@ -1,0 +1,16 @@
+project: No-git Playground
+lineage: main
+version: 0.1.0
+phase: 3
+status: in-progress
+backend:
+  type: git
+  trunk: main
+gates:
+  tests_command: pytest -q
+  require_green_for_release: true
+derivation:
+  tag_prefix: v
+  ignore_types: []
+  docs_blocks:
+    cli: docs/SETUP.md
