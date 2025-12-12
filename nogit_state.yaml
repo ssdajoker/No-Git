@@ -28,7 +28,8 @@ transport:
   require_signed_tags: false
 derivation:
   timezone: UTC
-  ignore_types: []
+  ignore_types:
+    - chore
   section_order:
     - Added
     - Changed

@@ -83,7 +83,7 @@ class GatesConfig:
 @dataclass
 class DerivationConfig:
     timezone: str = "UTC"
-    ignore_types: tuple = field(default_factory=tuple)
+    ignore_types: tuple = field(default_factory=lambda: ("chore",))
     docs_blocks: Dict[str, str] = field(default_factory=dict)
     reports_dir: str = "reports"
     purpose_map_json: str = "nogit_purpose_map.json"

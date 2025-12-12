@@ -1,7 +1,3 @@
-# Setup
-
-Follow these steps to use No-git:
-
 <!-- NOGIT:BEGIN CLI Quickstart -->
 Run these in order:
 1. python -m nogit fix

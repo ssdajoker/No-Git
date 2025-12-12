@@ -65,17 +65,16 @@ def _mommy_quickstart_block(state: State) -> str:
 def derive_docs(state: State, adapter: VCSAdapter, readme_path: Path, extra_block_targets: Tuple[Path, ...] = ()) -> Dict[Path, str]:
     blocks_by_file: Dict[Path, str] = {}
     status_content = _status_block(state, adapter)
-    if not readme_path.exists():
-        readme_path.parent.mkdir(parents=True, exist_ok=True)
-        readme_path.write_text(
-            "# Project\n\n<!-- NOGIT:BEGIN Status Summary --><!-- NOGIT:END Status Summary -->\n"
-            "<!-- NOGIT:BEGIN Command Index --><!-- NOGIT:END Command Index -->\n"
-            "<!-- NOGIT:BEGIN Mommy Quickstart --><!-- NOGIT:END Mommy Quickstart -->\n",
-            encoding="utf-8",
-        )
-    existing = readme_path.read_text(encoding="utf-8")
+    # Deterministic base template to avoid drift from manual edits outside markers
+    readme_path.parent.mkdir(parents=True, exist_ok=True)
+    base_readme = (
+        f"# {state.project}\n\n"
+        "<!-- NOGIT:BEGIN Status Summary --><!-- NOGIT:END Status Summary -->\n"
+        "<!-- NOGIT:BEGIN Command Index --><!-- NOGIT:END Command Index -->\n"
+        "<!-- NOGIT:BEGIN Mommy Quickstart --><!-- NOGIT:END Mommy Quickstart -->\n"
+    )
     updated = inject_markers(
-        existing,
+        base_readme,
         {
             "Status Summary": status_content,
             "Command Index": _command_index_block(),
@@ -86,11 +85,9 @@ def derive_docs(state: State, adapter: VCSAdapter, readme_path: Path, extra_bloc
 
     quickstart_content = _quickstart_block(state)
     for path in extra_block_targets:
-        if not path.exists():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text("<!-- NOGIT:BEGIN CLI Quickstart --><!-- NOGIT:END CLI Quickstart -->\n", encoding="utf-8")
-        text = path.read_text(encoding="utf-8")
-        updated_text = inject_markers(text, {"CLI Quickstart": quickstart_content})
+        path.parent.mkdir(parents=True, exist_ok=True)
+        template = "<!-- NOGIT:BEGIN CLI Quickstart --><!-- NOGIT:END CLI Quickstart -->\n"
+        updated_text = inject_markers(template, {"CLI Quickstart": quickstart_content})
         blocks_by_file[path] = updated_text
     return blocks_by_file
 

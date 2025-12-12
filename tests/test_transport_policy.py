@@ -19,7 +19,7 @@ def test_push_blocked_offline(tmp_path: Path, capsys):
     _git(repo, "commit", "-m", "chore: seed")
     state_path = repo / "nogit_state.yaml"
     state_path.write_text(
-        """project: Demo\nlineage: main\nversion: 0.7.0\nphase: 3\nstatus: ready\nbackend:\n  type: git\n  trunk: main\n  repo_path: .\n  tag_prefix: v\ngates:\n  tests_command: python3 -c \"print('ok')\"\n  require_green_for_release: true\n  require_clean_worktree_for_release: true\n  coverage:\n    enabled: false\n    min_percent: null\ntransport:\n  mode: offline\n  preferred: bundle\n  allow_remote_ops: false\n  require_capsule_for_release: true\n  required_refs: --all\n  include_tags: true\n  output_dir: dist\n  name_template: \"demo-{version}-{sha}\"\n  handoff_instructions: true\nderivation:\n  timezone: UTC\n  ignore_types: []\n  section_order: [Added, Changed, Fixed, Removed]\n""",
+        """project: Demo\nlineage: main\nversion: 0.7.0\nphase: 3\nstatus: ready\nbackend:\n  type: git\n  trunk: main\n  repo_path: .\n  tag_prefix: v\ngates:\n  tests_command: python3 -c \"print('ok')\"\n  require_green_for_release: true\n  require_clean_worktree_for_release: true\n  coverage:\n    enabled: false\n    min_percent: null\ntransport:\n  mode: offline\n  preferred: bundle\n  allow_remote_ops: false\n  require_capsule_for_release: true\n  required_refs: --all\n  include_tags: true\n  output_dir: dist\n  name_template: \"demo-{version}-{sha}\"\n  handoff_instructions: true\nderivation:\n  timezone: UTC\n  ignore_types: [chore]\n  section_order: [Added, Changed, Fixed, Removed]\n""",
         encoding="utf-8",
     )
     cli.main(["--state", str(state_path), "fix"])
@@ -42,7 +42,7 @@ def test_release_creates_capsule(tmp_path: Path):
     _git(repo, "commit", "-m", "chore: seed")
     state_path = repo / "nogit_state.yaml"
     state_path.write_text(
-        """project: Demo\nlineage: main\nversion: 0.7.1\nphase: 3\nstatus: ready\nbackend:\n  type: git\n  trunk: main\n  repo_path: .\n  tag_prefix: v\ngates:\n  tests_command: python3 -c \"print('ok')\"\n  require_green_for_release: true\n  require_clean_worktree_for_release: true\n  coverage:\n    enabled: false\n    min_percent: null\ntransport:\n  mode: offline\n  preferred: bundle\n  allow_remote_ops: false\n  require_capsule_for_release: true\n  required_refs: --all\n  include_tags: true\n  output_dir: dist\n  name_template: \"demo-{version}-{sha}\"\n  handoff_instructions: true\nderivation:\n  timezone: UTC\n  ignore_types: []\n  section_order: [Added, Changed, Fixed, Removed]\n""",
+        """project: Demo\nlineage: main\nversion: 0.7.1\nphase: 3\nstatus: ready\nbackend:\n  type: git\n  trunk: main\n  repo_path: .\n  tag_prefix: v\ngates:\n  tests_command: python3 -c \"print('ok')\"\n  require_green_for_release: true\n  require_clean_worktree_for_release: true\n  coverage:\n    enabled: false\n    min_percent: null\ntransport:\n  mode: offline\n  preferred: bundle\n  allow_remote_ops: false\n  require_capsule_for_release: true\n  required_refs: --all\n  include_tags: true\n  output_dir: dist\n  name_template: \"demo-{version}-{sha}\"\n  handoff_instructions: true\nderivation:\n  timezone: UTC\n  ignore_types: [chore]\n  section_order: [Added, Changed, Fixed, Removed]\n""",
         encoding="utf-8",
     )
     cli.main(["--state", str(state_path), "fix"])

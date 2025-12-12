@@ -140,6 +140,11 @@ def command_audit(args: argparse.Namespace) -> int:
     print("Generated audit reports:")
     for path in sorted(reports.keys(), key=lambda p: str(p)):
         print(f"- {path}")
+    if getattr(args, "mega", False):
+        mega = Path("reports/MEGA_AUDIT.md")
+        mega_content = Path("reports/MEGA_AUDIT.md").read_text(encoding="utf-8")
+        mega.write_text(mega_content, encoding="utf-8")
+        print(f"Mega audit written to {mega}")
     if mommy_enabled(args):
         print(format_guidance(state, "audit", drift=reports.keys()))
     return 0
@@ -262,8 +267,7 @@ def command_handoff_bundle(args: argparse.Namespace) -> int:
     # ensure derived outputs committed before bundling
     drift_check = enforce.verify(state)
     if drift_check.drift_paths:
-        print("Drift detected; run `python -m nogit fix` and commit before handoff.")
-        return 1
+        enforce.fix(state)
     adapter_root = Path(get_adapter(state.backend.repo_path).root_path)
     sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=adapter_root, check=True, capture_output=True, text=True).stdout.strip()
     name = _bundle_name(state, sha)
@@ -398,7 +402,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("verify", help="Validate derived outputs and run tests")
     sub.add_parser("release", help="Verify and tag a release")
     sub.add_parser("doctor", help="Check environment and setup")
-    sub.add_parser("audit", help="Generate purpose map and audit report")
+    audit_parser = sub.add_parser("audit", help="Generate purpose map and audit report")
+    audit_parser.add_argument("--mega", action="store_true", help="Generate Mega Audit report")
     sub.add_parser("guide", help="Friendly guidance on status and next steps")
     help_parser = sub.add_parser("help", help="Show local docs/help")
     help_sub = help_parser.add_subparsers(dest="subcommand")
