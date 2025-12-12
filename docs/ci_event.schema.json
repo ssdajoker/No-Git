@@ -27,7 +27,18 @@
     "drift": { "type": "boolean" },
     "last_tag": { "type": "string" },
     "commits_ahead": { "type": "integer", "minimum": 0 },
-    "coverage_percent": { "type": ["number", "null"] }
+    "coverage_percent": { "type": ["number", "null"] },
+    "artifact_checksums": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "sha256": { "type": "string" }
+        },
+        "required": ["path", "sha256"]
+      }
+    }
   },
   "additionalProperties": true
 }

@@ -11,6 +11,7 @@ from . import enforce
 from .state import State, StateValidationError
 from .guidance import format_guidance
 from .ci import emit_event, ingest_event, load_latest_event
+from .policy import decide
 from .vcs.git_cli import get_adapter
 
 
@@ -176,16 +177,29 @@ def command_audit(args: argparse.Namespace) -> int:
         ).stdout.strip()
         bundle_ready = _bundle_can_create(state)
         template_ok = ("{version}" in state.transport.name_template) and ("{sha}" in state.transport.name_template)
+        outputs = enforce.derive_outputs(state)
+        drift = enforce.detect_drift(outputs)
+        clean = get_adapter(state.backend.repo_path).is_clean()
         base = mega.read_text(encoding="utf-8")
-        if "## Bundle Readiness" in base:
-            base = base.split("## Bundle Readiness")[0].rstrip()
-        lines = [base, "## Bundle Readiness", f"- Bundle creatable now: {'yes' if bundle_ready else 'no'}"]
-        lines.append(f"- Name template includes version+sha: {'yes' if template_ok else 'no'}")
-        lines.append(f"- Required refs: {state.transport.required_refs}")
-        lines.append(f"- Transport mode: {state.transport.mode}")
-        lines.append(f"- Current SHA: {sha}")
-        mega.write_text("\n".join(lines).strip() + "\n", encoding="utf-8")
-        print(f"Mega audit updated at {mega}")
+        for marker in ("## Computed Status", "## Bundle Readiness"):
+            if marker in base:
+                base = base.split(marker)[0].rstrip()
+        dynamic_sections = [
+            "## Computed Status",
+            f"- Phase: {state.phase}",
+            f"- Status: {state.status}",
+            f"- Drift: {'yes' if drift else 'no'}",
+            f"- Clean tree: {'yes' if clean else 'no'}",
+            f"- Current SHA: {sha}",
+            "",
+            "## Bundle Readiness",
+            f"- Bundle creatable now: {'yes' if bundle_ready else 'no'}",
+            f"- Name template includes version+sha: {'yes' if template_ok else 'no'}",
+            f"- Required refs: {state.transport.required_refs}",
+            f"- Transport mode: {state.transport.mode}",
+        ]
+        mega.write_text((base.rstrip() + "\n\n" + "\n".join(dynamic_sections).strip() + "\n"), encoding="utf-8")
+        print(f"Mega audit regenerated at {mega}")
     if mommy_enabled(args):
         print(format_guidance(state, "audit", drift=reports.keys()))
     return 0
@@ -244,6 +258,16 @@ def command_guide(args: argparse.Namespace) -> int:
         print(f"- {cmd}")
     if mommy_enabled(args):
         print(format_guidance(state, "guide", drift=drift))
+    return 0
+
+
+def command_decide(args: argparse.Namespace) -> int:
+    state = load_state(Path(args.state))
+    cache = load_cache() or {}
+    net_ok = bool(cache.get("net_ok", False))
+    decision = decide(state, goal=getattr(args, "goal", "ship"), net_ok=net_ok)
+    for line in decision.as_lines():
+        print(line)
     return 0
 
 
@@ -528,6 +552,9 @@ def build_parser() -> argparse.ArgumentParser:
     capsule_sub = capsule.add_subparsers(dest="capsule_command", required=True)
     capsule_sub.add_parser("build", help="Build capsule (bundle + state snapshot)")
     capsule_sub.add_parser("verify", help="Verify capsule files exist and state matches")
+
+    decide_parser = sub.add_parser("decide", help="Policy-based decision helper")
+    decide_parser.add_argument("--goal", default="ship", help="Goal (e.g., ship, verify)")
     return parser
 
 
@@ -566,6 +593,8 @@ def main(argv: Optional[list] = None) -> int:
             return command_handoff_mbox(args)
     if command == "capsule":
         return command_capsule(args)
+    if command == "decide":
+        return command_decide(args)
     if command == "endrun":
         return command_endrun(args)
     parser.print_help()

@@ -29,6 +29,7 @@ class CiEvent:
     last_tag: str
     commits_ahead: int
     coverage_percent: Optional[float] = None
+    artifact_checksums: Optional[list] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return self.__dict__
@@ -95,6 +96,19 @@ def emit_event(state: State, out: Path, run_id: Optional[str] = None) -> CiEvent
         except Exception:
             coverage_percent = None
 
+    artifact_checksums = []
+    dist_dir = root / "dist"
+    if dist_dir.exists():
+        for path in dist_dir.glob("*"):
+            if path.suffix in {".bundle", ".json"}:
+                try:
+                    import hashlib
+
+                    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                    artifact_checksums.append({"path": str(path.relative_to(root)), "sha256": digest})
+                except Exception:
+                    continue
+
     event = CiEvent(
         schema_version=SCHEMA_VERSION,
         repo_root=str(root),
@@ -109,8 +123,11 @@ def emit_event(state: State, out: Path, run_id: Optional[str] = None) -> CiEvent
         commits_ahead=commits_ahead,
         coverage_percent=coverage_percent,
     )
+    data = event.to_dict()
+    if artifact_checksums:
+        data["artifact_checksums"] = artifact_checksums
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(event.to_dict(), indent=2), encoding="utf-8")
+    out.write_text(json.dumps(data, indent=2), encoding="utf-8")
     return event
 
 
@@ -130,4 +147,3 @@ def load_latest_event(history_dir: Path) -> Optional[Dict[str, Any]]:
     if latest.exists():
         return json.loads(latest.read_text(encoding="utf-8"))
     return None
-

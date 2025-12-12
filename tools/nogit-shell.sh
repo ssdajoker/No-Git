@@ -15,6 +15,7 @@ alias ngcov="python -m nogit cov"
 alias ngb="python -m nogit handoff bundle"
 alias ngcap="python -m nogit capsule build"
 alias ngcapv="python -m nogit capsule verify"
+alias ngdecide="python -m nogit decide"
 
 # Prompt segment: call nogit_prompt_segment to print status.
 nogit_prompt_segment() {
@@ -29,12 +30,15 @@ try:
     print(data.get('version','?'))
     print("DRIFT" if data.get('drift_guess') else "")
     print("CAP" if data.get('capsule_ready') else "")
+    print("NET" if data.get('net_ok') else "")
 except Exception:
     pass
 PY
 )
     set -- $phase
-    if [ $# -ge 4 ]; then
+    if [ $# -ge 5 ]; then
+      echo "[$1|$2|$3|$4|$5]"
+    elif [ $# -ge 4 ]; then
       echo "[$1|$2|$3|$4]"
     elif [ $# -ge 3 ]; then
       echo "[$1|$2|$3]"
@@ -50,7 +54,7 @@ PY
 # Basic bash completion for primary commands
 _nogit_completions() {
   COMPREPLY=()
-  local cmds="fix verify release guide doctor audit net prefetch push help ci endrun cov"
+  local cmds="fix verify release guide doctor audit net prefetch push help ci endrun cov handoff capsule decide"
   local cur="${COMP_WORDS[COMP_CWORD]}"
   COMPREPLY=( $(compgen -W "${cmds}" -- ${cur}) )
   return 0

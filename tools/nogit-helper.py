@@ -14,6 +14,12 @@ from nogit.vcs.git_cli import get_adapter
 
 
 def build_cache(state_path: Path, cache_path: Path = Path(".nogit_cache.json")) -> Dict[str, Any]:
+    existing = {}
+    if cache_path.exists():
+        try:
+            existing = json.loads(cache_path.read_text(encoding="utf-8"))
+        except Exception:
+            existing = {}
     state = State.load(state_path)
     adapter = get_adapter(state.backend.repo_path)
     root = Path(adapter.root_path)
@@ -40,6 +46,7 @@ def build_cache(state_path: Path, cache_path: Path = Path(".nogit_cache.json")) 
         "last_ci_status": last_ci_status,
         "dirty_tree": dirty,
         "capsule_ready": capsule_ready,
+        "net_ok": existing.get("net_ok"),
     }
     cache_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
     return data
