@@ -9,7 +9,7 @@ This repository is used to exercise the No-git workflow. All work should be done
 - Status: in-progress
 - Backend: git (trunk=main)
 - Last tag: (none)
-- Unreleased commits: 7
+- Unreleased commits: 8
 <!-- NOGIT:END Status Summary -->
 
 <!-- NOGIT:BEGIN Command Index -->
@@ -41,6 +41,10 @@ python -m nogit verify
 Add `--mommy` to any command for guided next steps.
 
 See `nogit_state.yaml` for canonical project metadata.
+
+### Shell Helpers
+- Source `tools/nogit-shell.sh` (or `tools/nogit-shell.ps1`) for aliases like `ngf` (fix), `ngv` (verify), `ngr` (release), `nghelp` (open local docs).
+- Prompt segment uses `.nogit_cache.json` for quick status; optional `tools/nogit-helper.py` can refresh the cache.
 
 ## No-git Context Pack
 

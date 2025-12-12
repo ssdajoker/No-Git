@@ -1,11 +1,14 @@
 import argparse
 import os
+import json
+import subprocess
 from pathlib import Path
 from typing import Optional
 
 from . import enforce
 from .state import State, StateValidationError
 from .guidance import format_guidance
+from .ci import emit_event, ingest_event, load_latest_event
 
 
 DEFAULT_STATE_CONTENT = """project: No-git Sample
@@ -41,6 +44,15 @@ def load_state(path: Path, allow_init: bool = False) -> State:
         if not repo_path_path.is_absolute():
             state.backend.repo_path = str((path.parent / repo_path_path).resolve())
     return state
+
+
+def load_cache(cache_path: Path = Path(".nogit_cache.json")) -> Optional[dict]:
+    if cache_path.exists():
+        try:
+            return json.loads(cache_path.read_text(encoding="utf-8"))
+        except Exception:
+            return None
+    return None
 
 
 def command_fix(args: argparse.Namespace) -> int:
@@ -128,8 +140,43 @@ def command_audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_help(args: argparse.Namespace) -> int:
+    base = Path(".")
+    docs = {
+        "context": base / "docs" / "CONTEXT_PACK.md",
+        "README": base / "README.md",
+        "CI schema": base / "docs" / "ci_event.schema.json",
+    }
+    print("Local No-git help files:")
+    for name, path in docs.items():
+        print(f"- {name}: {path}")
+    if args.subcommand == "open":
+        for path in docs.values():
+            if path.exists():
+                try:
+                    subprocess.run(["xdg-open", str(path)], check=False)
+                except Exception:
+                    try:
+                        subprocess.run(["open", str(path)], check=False)
+                    except Exception:
+                        pass
+    return 0
+
+
 def command_guide(args: argparse.Namespace) -> int:
     state = load_state(Path(args.state), allow_init=True)
+    cache = load_cache()
+    if cache:
+        status = "drift detected" if cache.get("drift_guess") else "in sync"
+        print("No-git Phase Rail: Phase 1 (state), Phase 2 (derivation), Phase 3 (enforcement)")
+        print(f"You are in phase {state.phase} with version {cache.get('version', state.version)} - outputs are {status}.")
+        suggestions = ["python -m nogit fix", "python -m nogit verify", "python -m nogit release"]
+        print("Suggested next commands:")
+        for cmd in suggestions:
+            print(f"- {cmd}")
+        if mommy_enabled(args):
+            print(format_guidance(state, "guide", drift=[Path("DRIFT")] if cache.get("drift_guess") else []))
+        return 0
     outputs = enforce.derive_outputs(state)
     drift = enforce.detect_drift(outputs)
     status = "drift detected" if drift else "in sync"
@@ -148,6 +195,135 @@ def command_guide(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_net(args: argparse.Namespace) -> int:
+    remote = None
+    try:
+        remote = subprocess.run(["git", "config", "--get", "remote.origin.url"], check=True, capture_output=True, text=True).stdout.strip()
+    except Exception:
+        pass
+    try:
+        proc = subprocess.run(["git", "ls-remote", "--heads", remote or "origin"], timeout=5, capture_output=True, text=True)
+        if proc.returncode == 0:
+            print("Network OK")
+            cache = load_cache() or {}
+            cache["net_ok"] = True
+            Path(".nogit_cache.json").write_text(json.dumps(cache, indent=2), encoding="utf-8")
+            return 0
+    except Exception:
+        pass
+    print("Network unreachable or remote unavailable. Offline mode.")
+    cache = load_cache() or {}
+    cache["net_ok"] = False
+    Path(".nogit_cache.json").write_text(json.dumps(cache, indent=2), encoding="utf-8")
+    return 1
+
+
+def command_prefetch(args: argparse.Namespace) -> int:
+    net = command_net(args)
+    if net != 0:
+        print("Offline; skipping fetch. Next: connect to network or use git bundle.")
+        return 1
+    proc = subprocess.run(["git", "fetch", "--tags", "--prune"])
+    if proc.returncode != 0:
+        return proc.returncode
+    print("Fetched remote refs.")
+    return 0
+
+
+def command_push(args: argparse.Namespace) -> int:
+    # verify first
+    verify_code = command_verify(args)
+    if verify_code != 0:
+        return verify_code
+    net = command_net(args)
+    if net != 0:
+        print("Network blocked. Create a bundle with `git bundle create nogit.bundle --all` and transfer manually.")
+        return 1
+    proc = subprocess.run(["git", "push"])
+    return proc.returncode
+
+
+def command_cov(args: argparse.Namespace) -> int:
+    state = load_state(Path(args.state))
+    # run tests command
+    result = subprocess.run(state.gates.tests_command.split(), cwd=Path("."))
+    cov_file = Path("coverage.xml")
+    if cov_file.exists():
+        print("coverage.xml generated.")
+    else:
+        print("coverage.xml not found. Generate coverage report compatible with verify.")
+    return result.returncode
+
+
+def command_ci(args: argparse.Namespace) -> int:
+    state = load_state(Path(args.state))
+    base = Path(args.state).parent
+    out_dir = base / "reports/ci"
+    if args.ci_command == "emit":
+        out = Path(args.out)
+        run_id = os.environ.get("CI_RUN_ID") or os.environ.get("GITHUB_RUN_ID")
+        emit_event(state, out, run_id=run_id)
+        print(f"CI event written to {out}")
+        return 0
+    if args.ci_command == "ingest":
+        data = ingest_event(Path(args.path), out_dir / "history")
+        print(f"Ingested CI event for {data['sha']}")
+        return 0
+    if args.ci_command == "status":
+        latest = load_latest_event(out_dir / "history")
+        if not latest:
+            print("No CI events recorded.")
+            return 1
+        print(f"Last CI: sha={latest['sha']} result={latest['test_result']} drift={latest['drift']}")
+        return 0
+    return 1
+
+
+def command_endrun(args: argparse.Namespace) -> int:
+    state = load_state(Path(args.state))
+    reports_dir = Path("reports")
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    # audit + verify (non-mutating)
+    audit_reports = enforce.audit(state)
+    try:
+        verify_result = enforce.verify(state)
+    except SystemExit as exc:
+        print("Endrun failed: verify did not pass.")
+        return int(exc.code) if isinstance(exc.code, int) else 1
+    if verify_result.drift_paths:
+        print("Endrun failed: drift detected.")
+        return 1
+    ci_out = reports_dir / "ci" / "nogit_ci_event.json"
+    emit_event(state, ci_out, run_id=os.environ.get("CI_RUN_ID"))
+    endrun_report = reports_dir / "endrun_phase1.md"
+    endrun_lines = [
+        "# Endrun Phase 1",
+        "- State validated",
+        f"- Drift: {'yes' if verify_result.drift_paths else 'no'}",
+        "- CI event emitted",
+    ]
+    endrun_report.write_text("\n".join(endrun_lines), encoding="utf-8")
+    # preaudit
+    preaudit_lines = ["# Pre-audit Phase 2"]
+    issues = []
+    if not Path("docs/ci_event.schema.json").exists():
+        issues.append("Missing ci_event.schema.json")
+    if not Path("tools/nogit-shell.sh").exists():
+        issues.append("Missing shell helper")
+    if not Path("tools/nogit-helper.py").exists():
+        issues.append("Missing cache helper")
+    if not state.derivation.section_order:
+        issues.append("Derivation rules incomplete")
+    if issues:
+        preaudit_lines.append("Warnings:")
+        preaudit_lines.extend(f"- {i}" for i in issues)
+    else:
+        preaudit_lines.append("Ready for Phase 2")
+    preaudit_report = reports_dir / "preaudit_phase2.md"
+    preaudit_report.write_text("\n".join(preaudit_lines), encoding="utf-8")
+    return 1 if issues else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="nogit", description="No-git CLI")
     parser.add_argument("--state", default="nogit_state.yaml", help="Path to state file")
@@ -160,6 +336,22 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("doctor", help="Check environment and setup")
     sub.add_parser("audit", help="Generate purpose map and audit report")
     sub.add_parser("guide", help="Friendly guidance on status and next steps")
+    help_parser = sub.add_parser("help", help="Show local docs/help")
+    help_sub = help_parser.add_subparsers(dest="subcommand")
+    help_sub.add_parser("open", help="Open local docs")
+    sub.add_parser("net", help="Check network reachability")
+    sub.add_parser("prefetch", help="Fetch refs safely when online")
+    sub.add_parser("push", help="Verify then git push with guidance")
+    sub.add_parser("cov", help="Run tests and ensure coverage.xml exists")
+    sub.add_parser("endrun", help="Run endrun + preaudit reports")
+
+    ci_parser = sub.add_parser("ci", help="CI event utilities")
+    ci_sub = ci_parser.add_subparsers(dest="ci_command", required=True)
+    emit = ci_sub.add_parser("emit", help="Emit CI event to file")
+    emit.add_argument("--out", required=True, help="Output path for CI event")
+    ci_sub.add_parser("status", help="Show latest CI event")
+    ingest = ci_sub.add_parser("ingest", help="Ingest CI event file")
+    ingest.add_argument("path", help="Path to CI event json")
     return parser
 
 
@@ -179,6 +371,20 @@ def main(argv: Optional[list] = None) -> int:
         return command_audit(args)
     if command == "guide":
         return command_guide(args)
+    if command == "help":
+        return command_help(args)
+    if command == "net":
+        return command_net(args)
+    if command == "prefetch":
+        return command_prefetch(args)
+    if command == "push":
+        return command_push(args)
+    if command == "cov":
+        return command_cov(args)
+    if command == "ci":
+        return command_ci(args)
+    if command == "endrun":
+        return command_endrun(args)
     parser.print_help()
     return 1
 

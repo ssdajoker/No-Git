@@ -16,5 +16,16 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+      - name: Run tests
+        run: python -m pytest -q
       - name: Run nogit verify
         run: python -m nogit verify --state nogit_state.yaml
+      - name: Run nogit endrun
+        run: python -m nogit endrun --state nogit_state.yaml || true
+      - name: Emit CI event
+        run: python -m nogit ci emit --state nogit_state.yaml --out reports/ci/nogit_ci_event.json
+      - name: Upload reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: nogit-reports
+          path: reports/**

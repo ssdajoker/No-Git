@@ -1,5 +1,5 @@
-import os
 import subprocess
+import shlex
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterable, List, Tuple
@@ -86,7 +86,7 @@ def _list_tracked_files(root: Path) -> List[Path]:
 
 
 def run_tests(command: str, cwd: Path) -> subprocess.CompletedProcess:
-    return subprocess.run(command, shell=True, cwd=str(cwd))
+    return subprocess.run(shlex.split(command), cwd=str(cwd))
 
 
 def check_coverage(root: Path, required: float) -> None:
@@ -162,6 +162,12 @@ def doctor(state: State) -> List[str]:
     clean = adapter.is_clean()
     findings.append(f"Working tree clean: {'yes' if clean else 'no'}")
     findings.append(f"Tests command: {state.gates.tests_command}")
+    if state.gates.coverage_min_percent is not None:
+        cov = Path(adapter.root_path) / "coverage.xml"
+        if cov.exists():
+            findings.append("coverage.xml present")
+        else:
+            findings.append("coverage.xml missing (required)")
     return findings
 
 

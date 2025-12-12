@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0.0",
+  "repo_root": "/tmp/pytest-of-mrjenkins/pytest-53/test_ci_emit_ingest_status0/repo",
+  "sha": "9da102bf3b73b139fd91130284464d3ed0e68841",
+  "branch": "main",
+  "run_id": null,
+  "timestamp_utc": "2025-12-12T13:17:15.372349+00:00",
+  "test_command": "python3 -c \"print('ok')\"",
+  "test_result": "passed",
+  "drift": false,
+  "last_tag": "(none)",
+  "commits_ahead": 1,
+  "coverage_percent": null
+}

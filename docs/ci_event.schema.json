@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "No-git CI Event",
+  "version": "1.0.0",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "repo_root",
+    "sha",
+    "branch",
+    "timestamp_utc",
+    "test_command",
+    "test_result",
+    "drift",
+    "last_tag",
+    "commits_ahead"
+  ],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "repo_root": { "type": "string" },
+    "sha": { "type": "string" },
+    "branch": { "type": "string" },
+    "run_id": { "type": ["string", "null"] },
+    "timestamp_utc": { "type": "string", "format": "date-time" },
+    "test_command": { "type": "string" },
+    "test_result": { "type": "string", "enum": ["passed", "failed", "unknown"] },
+    "drift": { "type": "boolean" },
+    "last_tag": { "type": "string" },
+    "commits_ahead": { "type": "integer", "minimum": 0 },
+    "coverage_percent": { "type": ["number", "null"] }
+  },
+  "additionalProperties": true
+}

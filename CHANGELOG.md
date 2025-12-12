@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ### Added
 - Add nogit derivation and enforcement
 - Implement full no-git context
+- Coverage gating and centralized mommy guidance
 
 ### Changed
 - Initialize repository
