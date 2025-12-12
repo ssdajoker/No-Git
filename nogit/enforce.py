@@ -73,6 +73,28 @@ def detect_drift(outputs: Dict[Path, str]) -> List[Path]:
     return drift
 
 
+def _list_tracked_files(root: Path) -> List[Path]:
+    """Return tracked files relative to root using git ls-files if available."""
+    try:
+        result = subprocess.run(
+            ["git", "ls-files"], cwd=root, capture_output=True, text=True, check=True
+        )
+        return [root / line for line in result.stdout.splitlines() if line.strip()]
+    except Exception:
+        return []
+
+
+def _list_tracked_files(root: Path) -> List[Path]:
+    """Return tracked files relative to root using git ls-files if available."""
+    try:
+        result = subprocess.run(
+            ["git", "ls-files"], cwd=root, capture_output=True, text=True, check=True
+        )
+        return [root / line for line in result.stdout.splitlines() if line.strip()]
+    except Exception:
+        return []
+
+
 def run_tests(command: str, cwd: Path) -> subprocess.CompletedProcess:
     return subprocess.run(command, shell=True, cwd=str(cwd))
 
@@ -80,8 +102,17 @@ def run_tests(command: str, cwd: Path) -> subprocess.CompletedProcess:
 def verify(state: State) -> DerivationResult:
     outputs = derive_outputs(state)
     drift = detect_drift(outputs)
-    if drift:
+    if drift and state.gates.verify.fail_on_drift:
         return DerivationResult(outputs=outputs, drift_paths=drift)
+    # fail on unknown files if enabled
+    root = next(iter(outputs.keys())).parent
+    if state.gates.verify.fail_on_unknown_files:
+        tracked = set(_list_tracked_files(root))
+        for path in outputs.keys():
+            if path not in tracked and path.exists():
+                drift.append(path)
+        if drift:
+            return DerivationResult(outputs=outputs, drift_paths=drift)
     root = next(iter(outputs.keys())).parent
     result = run_tests(state.gates.tests_command, root)
     if result.returncode != 0:
@@ -98,11 +129,14 @@ def fix(state: State) -> DerivationResult:
 
 def release(state: State) -> None:
     adapter = get_adapter(state.backend.repo_path)
-    if not adapter.is_clean():
+    if state.gates.require_clean_worktree_for_release and not adapter.is_clean():
         raise SystemExit("Working tree is not clean")
     result = verify(state)
     if result.drift_paths:
         raise SystemExit("Drift detected; run nogit fix first")
+    if state.gates.require_green_for_release:
+        # verify already ran tests; no-op guard here for clarity
+        pass
     tag_name = f"{state.tag_prefix}{state.version}"
     existing_tags = adapter.get_tags()
     if tag_name in existing_tags:
@@ -157,6 +191,20 @@ def doctor(state: State) -> List[str]:
 def audit(state: State) -> Dict[Path, str]:
     outputs = derive_outputs(state)
     reports = {path: content for path, content in outputs.items() if state.derivation.reports_dir in str(path)}
+    # Add cohesion summary for Phase 4 polish
+    root = Path(get_adapter(state.backend.repo_path).root_path)
+    cohesion_lines = [
+        "# Cohesion Check",
+        f"- Project: {state.project}",
+        f"- Phase: {state.phase}",
+        "",
+        "Derived coverage:",
+    ]
+    for path in sorted(outputs.keys(), key=lambda p: str(p)):
+        cohesion_lines.append(f"- {path.relative_to(root)}")
+    cohesion_md = "\n".join(cohesion_lines).rstrip() + "\n"
+    cohesion_path = root / state.derivation.reports_dir / "nogit_cohesion.md"
+    reports[cohesion_path] = cohesion_md
     _write_outputs(reports)
     return reports
 
