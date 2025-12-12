@@ -7,5 +7,5 @@ Run these in order:
 1. python -m nogit fix
 1. python -m nogit verify
 1. python -m nogit release
-Tests command: python3 -c "print('ok')"
+Tests command: pytest -q
 <!-- NOGIT:END CLI Quickstart -->

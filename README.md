@@ -3,13 +3,13 @@
 This repository is used to exercise the No-git workflow. All work should be done on feature branches using the `codex/<task-slug>` pattern.
 
 <!-- NOGIT:BEGIN Status Summary -->
-- Project: Demo
-- Version: 0.2.0
+- Project: No-git Playground
+- Version: 0.1.0
 - Phase: 3
-- Status: ready
+- Status: in-progress
 - Backend: git (trunk=main)
 - Last tag: (none)
-- Unreleased commits: 1
+- Unreleased commits: 2
 <!-- NOGIT:END Status Summary -->
 
 ## Quickstart

@@ -84,13 +84,30 @@ class GitCLIAdapter(VCSAdapter):
 
 
 def get_adapter(repo_path: Optional[str] = None) -> VCSAdapter:
-    try:
-        from sologit.engines.git_engine import GitEngine  # type: ignore
+    engine_cls = None
 
+    # Prefer local lightweight engine if available
+    try:
+        from git_engine import GitEngine as LocalEngine  # type: ignore
+
+        engine_cls = LocalEngine
+    except Exception:
+        engine_cls = None
+
+    # Fall back to Solo Git engine if importable
+    if engine_cls is None:
+        try:
+            from sologit.engines.git_engine import GitEngine as SoloGitEngine  # type: ignore
+
+            engine_cls = SoloGitEngine
+        except Exception:
+            engine_cls = None
+
+    if engine_cls is not None:
         class GitEngineAdapter(VCSAdapter):
-            def __init__(self, engine: GitEngine):
+            def __init__(self, engine):
                 self.engine = engine
-                self.root_path = engine.root
+                self.root_path = getattr(engine, "root", repo_path or ".")
 
             def current_branch(self) -> str:
                 return self.engine.current_branch()
@@ -122,9 +139,9 @@ def get_adapter(repo_path: Optional[str] = None) -> VCSAdapter:
             def diff(self, ref_a: str, ref_b: str) -> str:
                 return self.engine.diff(ref_a, ref_b)
 
-        return GitEngineAdapter(GitEngine(root=repo_path))
-    except Exception:
-        return GitCLIAdapter(repo_path)
+        return GitEngineAdapter(engine_cls(root=repo_path))
+
+    return GitCLIAdapter(repo_path)
 
 
 __all__ = ["GitCLIAdapter", "get_adapter"]
