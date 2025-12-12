@@ -30,6 +30,7 @@ def build_cache(state_path: Path, cache_path: Path = Path(".nogit_cache.json")) 
         except Exception:
             last_ci_status = None
     dirty = not adapter.is_clean()
+    capsule_ready = (not drift) and (not dirty)
     data = {
         "phase": state.phase,
         "version": state.version,
@@ -38,6 +39,7 @@ def build_cache(state_path: Path, cache_path: Path = Path(".nogit_cache.json")) 
         "drift_guess": drift,
         "last_ci_status": last_ci_status,
         "dirty_tree": dirty,
+        "capsule_ready": capsule_ready,
     }
     cache_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
     return data

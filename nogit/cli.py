@@ -1,7 +1,9 @@
 import argparse
 import os
 import json
+import hashlib
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -54,6 +56,32 @@ def load_cache(cache_path: Path = Path(".nogit_cache.json")) -> Optional[dict]:
         except Exception:
             return None
     return None
+
+
+def _bundle_name(state: State, sha: str) -> str:
+    template = state.transport.name_template
+    return template.format(project=state.project, version=state.version, sha=sha)
+
+
+def _bundle_can_create(state: State) -> bool:
+    adapter_root = Path(get_adapter(state.backend.repo_path).root_path)
+    sha = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=adapter_root, check=True, capture_output=True, text=True
+    ).stdout.strip()
+    name = _bundle_name(state, sha)
+    refs = state.transport.bundle_refs.split() if state.transport.bundle_refs else ["--all"]
+    if state.transport.include_tags and "--tags" not in refs:
+        refs.append("--tags")
+    tmp = Path(tempfile.gettempdir()) / f"{name}.bundle"
+    try:
+        result = subprocess.run(["git", "bundle", "create", str(tmp), *refs], cwd=adapter_root)
+        return result.returncode == 0
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except Exception:
+                pass
 
 
 def command_fix(args: argparse.Namespace) -> int:
@@ -142,9 +170,22 @@ def command_audit(args: argparse.Namespace) -> int:
         print(f"- {path}")
     if getattr(args, "mega", False):
         mega = Path("reports/MEGA_AUDIT.md")
-        mega_content = Path("reports/MEGA_AUDIT.md").read_text(encoding="utf-8")
-        mega.write_text(mega_content, encoding="utf-8")
-        print(f"Mega audit written to {mega}")
+        adapter_root = Path(get_adapter(state.backend.repo_path).root_path)
+        sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=adapter_root, check=True, capture_output=True, text=True
+        ).stdout.strip()
+        bundle_ready = _bundle_can_create(state)
+        template_ok = ("{version}" in state.transport.name_template) and ("{sha}" in state.transport.name_template)
+        base = mega.read_text(encoding="utf-8")
+        if "## Bundle Readiness" in base:
+            base = base.split("## Bundle Readiness")[0].rstrip()
+        lines = [base, "## Bundle Readiness", f"- Bundle creatable now: {'yes' if bundle_ready else 'no'}"]
+        lines.append(f"- Name template includes version+sha: {'yes' if template_ok else 'no'}")
+        lines.append(f"- Required refs: {state.transport.required_refs}")
+        lines.append(f"- Transport mode: {state.transport.mode}")
+        lines.append(f"- Current SHA: {sha}")
+        mega.write_text("\n".join(lines).strip() + "\n", encoding="utf-8")
+        print(f"Mega audit updated at {mega}")
     if mommy_enabled(args):
         print(format_guidance(state, "audit", drift=reports.keys()))
     return 0
@@ -160,6 +201,7 @@ def command_help(args: argparse.Namespace) -> int:
     print("Local No-git help files:")
     for name, path in docs.items():
         print(f"- {name}: {path}")
+    print("\nOffline publishing:\n- Use `python -m nogit handoff bundle` (alias ngb) to create a bundle when blocked.\n- Capsule build: `python -m nogit capsule build` writes bundle + state snapshot.\n")
     if args.subcommand == "open":
         for path in docs.values():
             if path.exists():
@@ -274,7 +316,7 @@ def command_handoff_bundle(args: argparse.Namespace) -> int:
     out_dir = adapter_root / state.transport.output_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     bundle_path = out_dir / f"{name}.bundle"
-    refs = state.transport.bundle_refs.split()
+    refs = state.transport.bundle_refs.split() if state.transport.bundle_refs else ["--all"]
     cmd = ["git", "bundle", "create", str(bundle_path), *refs]
     if state.transport.include_tags and "--tags" not in refs:
         cmd.append("--tags")
@@ -347,6 +389,57 @@ def command_ci(args: argparse.Namespace) -> int:
     return 1
 
 
+def command_capsule(args: argparse.Namespace) -> int:
+    state = load_state(Path(args.state))
+    adapter_root = Path(get_adapter(state.backend.repo_path).root_path)
+    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=adapter_root, check=True, capture_output=True, text=True).stdout.strip()
+    name = _bundle_name(state, sha)
+    out_dir = adapter_root / state.transport.output_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if args.capsule_command == "build":
+        result = enforce.verify(state)
+        if result.drift_paths:
+            enforce.fix(state)
+            result = enforce.verify(state)
+            if result.drift_paths:
+                print("Unable to build capsule: drift persists.")
+                return 1
+        bundle_code = command_handoff_bundle(args)
+        if bundle_code != 0:
+            return bundle_code
+        snapshot = {
+            "state": state.summary_dict(),
+            "sha": sha,
+        }
+        snapshot["state_hash"] = hashlib.sha256(json.dumps(snapshot["state"], sort_keys=True).encode("utf-8")).hexdigest()
+        snap_path = out_dir / f"{name}-state.json"
+        snap_path.write_text(json.dumps(snapshot, indent=2, sort_keys=True), encoding="utf-8")
+        print(f"Capsule snapshot written to {snap_path}")
+        return 0
+    if args.capsule_command == "verify":
+        snap_path = out_dir / f"{name}-state.json"
+        bundle_path = out_dir / f"{name}.bundle"
+        ok = True
+        if not bundle_path.exists():
+            print(f"Missing bundle: {bundle_path}")
+            ok = False
+        if not snap_path.exists():
+            print(f"Missing state snapshot: {snap_path}")
+            ok = False
+        else:
+            try:
+                snap = json.loads(snap_path.read_text(encoding="utf-8"))
+                state_hash = hashlib.sha256(json.dumps(state.summary_dict(), sort_keys=True).encode("utf-8")).hexdigest()
+                if snap.get("state_hash") != state_hash:
+                    print("State hash mismatch in capsule snapshot.")
+                    ok = False
+            except Exception as exc:
+                print(f"Unable to read capsule snapshot: {exc}")
+                ok = False
+        return 0 if ok else 1
+    return 1
+
+
 def command_endrun(args: argparse.Namespace) -> int:
     state = load_state(Path(args.state))
     reports_dir = Path("reports")
@@ -382,6 +475,10 @@ def command_endrun(args: argparse.Namespace) -> int:
         issues.append("Missing cache helper")
     if not state.derivation.section_order:
         issues.append("Derivation rules incomplete")
+    if not _bundle_can_create(state):
+        issues.append("Bundle cannot be created with current settings")
+    if "{version}" not in state.transport.name_template or "{sha}" not in state.transport.name_template:
+        issues.append("Bundle name template missing {version} or {sha}")
     if issues:
         preaudit_lines.append("Warnings:")
         preaudit_lines.extend(f"- {i}" for i in issues)
@@ -426,6 +523,11 @@ def build_parser() -> argparse.ArgumentParser:
     handoff_sub = handoff.add_subparsers(dest="handoff_command", required=True)
     handoff_sub.add_parser("bundle", help="Create git bundle handoff")
     handoff_sub.add_parser("mbox", help="Create mbox handoff")
+
+    capsule = sub.add_parser("capsule", help="Capsule helpers")
+    capsule_sub = capsule.add_subparsers(dest="capsule_command", required=True)
+    capsule_sub.add_parser("build", help="Build capsule (bundle + state snapshot)")
+    capsule_sub.add_parser("verify", help="Verify capsule files exist and state matches")
     return parser
 
 
@@ -462,6 +564,8 @@ def main(argv: Optional[list] = None) -> int:
             return command_handoff_bundle(args)
         if args.handoff_command == "mbox":
             return command_handoff_mbox(args)
+    if command == "capsule":
+        return command_capsule(args)
     if command == "endrun":
         return command_endrun(args)
     parser.print_help()

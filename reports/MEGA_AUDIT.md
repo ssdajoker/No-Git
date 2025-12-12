@@ -52,3 +52,9 @@ I) Repo harmony: every file executed/imported/tested/referenced/archived; no dea
 ## 6) Next action
 - Keep this file generated; run `nogit audit --mega` to refresh.
 
+## Bundle Readiness
+- Bundle creatable now: computed by `nogit audit --mega`
+- Name template must include `{version}` and `{sha}`
+- Required refs: from state.transport.required_refs (default `--all`)
+- Transport mode: see state.transport.mode (offline/online/hybrid)
+- Current SHA: captured during mega audit

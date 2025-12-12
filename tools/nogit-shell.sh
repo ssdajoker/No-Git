@@ -12,6 +12,9 @@ alias ngprefetch="python -m nogit prefetch"
 alias ngpush="python -m nogit push"
 alias nghelp="python -m nogit help open"
 alias ngcov="python -m nogit cov"
+alias ngb="python -m nogit handoff bundle"
+alias ngcap="python -m nogit capsule build"
+alias ngcapv="python -m nogit capsule verify"
 
 # Prompt segment: call nogit_prompt_segment to print status.
 nogit_prompt_segment() {
@@ -25,12 +28,15 @@ try:
     print(f"p{data.get('phase','?')}")
     print(data.get('version','?'))
     print("DRIFT" if data.get('drift_guess') else "")
+    print("CAP" if data.get('capsule_ready') else "")
 except Exception:
     pass
 PY
 )
     set -- $phase
-    if [ $# -ge 3 ]; then
+    if [ $# -ge 4 ]; then
+      echo "[$1|$2|$3|$4]"
+    elif [ $# -ge 3 ]; then
       echo "[$1|$2|$3]"
     elif [ $# -ge 2 ]; then
       echo "[$1|$2]"
