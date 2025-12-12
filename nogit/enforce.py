@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterable, List, Tuple
 import json
+import xml.etree.ElementTree as ET
 
 from .derive.changelog import derive_changelog
 from .derive.docs import derive_docs
@@ -84,19 +85,23 @@ def _list_tracked_files(root: Path) -> List[Path]:
         return []
 
 
-def _list_tracked_files(root: Path) -> List[Path]:
-    """Return tracked files relative to root using git ls-files if available."""
-    try:
-        result = subprocess.run(
-            ["git", "ls-files"], cwd=root, capture_output=True, text=True, check=True
-        )
-        return [root / line for line in result.stdout.splitlines() if line.strip()]
-    except Exception:
-        return []
-
-
 def run_tests(command: str, cwd: Path) -> subprocess.CompletedProcess:
     return subprocess.run(command, shell=True, cwd=str(cwd))
+
+
+def check_coverage(root: Path, required: float) -> None:
+    coverage_file = root / "coverage.xml"
+    if not coverage_file.exists():
+        raise SystemExit("Coverage file coverage.xml not found; run tests with coverage to generate it.")
+    try:
+        tree = ET.parse(coverage_file)
+        root_el = tree.getroot()
+        line_rate = float(root_el.get("line-rate", "0.0"))
+        percent = line_rate * 100.0
+    except Exception as exc:
+        raise SystemExit(f"Unable to read coverage.xml: {exc}")
+    if percent < required:
+        raise SystemExit(f"Coverage {percent:.2f}% is below required minimum {required:.2f}%.")
 
 
 def verify(state: State) -> DerivationResult:
@@ -113,10 +118,11 @@ def verify(state: State) -> DerivationResult:
                 drift.append(path)
         if drift:
             return DerivationResult(outputs=outputs, drift_paths=drift)
-    root = next(iter(outputs.keys())).parent
     result = run_tests(state.gates.tests_command, root)
     if result.returncode != 0:
         raise SystemExit(result.returncode)
+    if state.gates.coverage_min_percent is not None:
+        check_coverage(root, state.gates.coverage_min_percent)
     return DerivationResult(outputs=outputs, drift_paths=drift)
 
 
@@ -142,35 +148,6 @@ def release(state: State) -> None:
     if tag_name in existing_tags:
         raise SystemExit(f"Tag {tag_name} already exists")
     adapter.write_tag(tag_name)
-
-
-def mommy_guidance(state: State, drift: Iterable[Path], command: str) -> str:
-    hints: List[str] = []
-    drift_list = list(drift)
-    if drift_list:
-        hints.append("I noticed derived files changed; let's run `python -m nogit fix` next.")
-    else:
-        hints.append("Everything looks tidy!")
-    hints.append(f"Tests command configured: {state.gates.tests_command}")
-    suggestions: List[str]
-    if command == "guide":
-        suggestions = ["python -m nogit fix", "python -m nogit verify", "python -m nogit release"]
-    elif command == "verify":
-        suggestions = ["python -m nogit fix" if drift_list else "python -m nogit release", "git status", "git push"]
-    elif command == "fix":
-        suggestions = ["python -m nogit verify", "git status", "pytest -q"]
-    elif command == "audit":
-        suggestions = ["python -m nogit fix", "python -m nogit verify", "python -m nogit release"]
-    elif command == "doctor":
-        suggestions = ["python -m nogit guide", "python -m nogit verify", "python -m nogit audit"]
-    else:
-        suggestions = ["git status", "python -m nogit verify", "git push"]
-    lines = ["Mommy mode engaged. Here's your cozy roadmap:"]
-    lines.extend(f"- {hint}" for hint in hints)
-    lines.append("Next steps I suggest:")
-    for idx, sug in enumerate(suggestions, 1):
-        lines.append(f"  {idx}. {sug}")
-    return "\n".join(lines)
 
 
 def doctor(state: State) -> List[str]:
@@ -209,4 +186,4 @@ def audit(state: State) -> Dict[Path, str]:
     return reports
 
 
-__all__ = ["verify", "fix", "release", "mommy_guidance", "derive_outputs", "detect_drift", "doctor", "audit"]
+__all__ = ["verify", "fix", "release", "derive_outputs", "detect_drift", "doctor", "audit"]

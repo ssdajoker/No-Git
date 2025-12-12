@@ -5,6 +5,7 @@ from typing import Optional
 
 from . import enforce
 from .state import State, StateValidationError
+from .guidance import format_guidance
 
 
 DEFAULT_STATE_CONTENT = """project: No-git Sample
@@ -46,7 +47,7 @@ def command_fix(args: argparse.Namespace) -> int:
     state = load_state(Path(args.state), allow_init=True)
     result = enforce.fix(state)
     if mommy_enabled(args):
-        print(enforce.mommy_guidance(state, result.drift_paths, "fix"))
+        print(format_guidance(state, "fix", drift=result.drift_paths))
     if result.drift_paths:
         print("Updated derived files:")
         for path in result.drift_paths:
@@ -58,23 +59,30 @@ def command_verify(args: argparse.Namespace) -> int:
     state = load_state(Path(args.state))
     try:
         result = enforce.verify(state)
-    except SystemExit as exc:  # tests failure bubble up here
+    except SystemExit as exc:  # tests/coverage failure bubble up here
         code = int(exc.code) if isinstance(exc.code, int) else 1
-        print("Tests failed during verify. Run your tests locally, fix failures, then retry `python -m nogit verify`.")
-        if mommy_enabled(args):
-            print(enforce.mommy_guidance(state, [], "verify"))
+        message = str(exc) if str(exc) else "Verify failed."
+        print(message)
+        if "coverage" in message.lower():
+            print("Generate coverage.xml (e.g., run tests with coverage) to satisfy coverage requirements.")
+            if mommy_enabled(args):
+                print(format_guidance(state, "verify", coverage_failed=True))
+        else:
+            print("Tests failed during verify. Run your tests locally, fix failures, then retry `python -m nogit verify`.")
+            if mommy_enabled(args):
+                print(format_guidance(state, "verify", tests_failed=True))
         return code
     if result.drift_paths:
         print("Drift detected (verify is non-mutating). Run `python -m nogit fix` to regenerate:")
         for path in result.drift_paths:
             print(f"- {path}")
         if mommy_enabled(args):
-            print(enforce.mommy_guidance(state, result.drift_paths, "verify"))
+            print(format_guidance(state, "verify", drift=result.drift_paths))
         else:
             print("Next: python -m nogit fix && python -m nogit verify")
         return 1
     if mommy_enabled(args):
-        print(enforce.mommy_guidance(state, result.drift_paths, "verify"))
+        print(format_guidance(state, "verify", drift=result.drift_paths))
     print("Verified: derived outputs match and tests passed.")
     return 0
 
@@ -88,12 +96,12 @@ def command_release(args: argparse.Namespace) -> int:
         if msg:
             print(msg)
         if mommy_enabled(args):
-            print(enforce.mommy_guidance(state, [], "release"))
+            print(format_guidance(state, "release"))
         else:
             print("Next: ensure clean tree (`git status`), run `python -m nogit fix`, then `python -m nogit verify`.")
         return int(exc.code) if isinstance(exc.code, int) else 1
     if mommy_enabled(args):
-        print(enforce.mommy_guidance(state, [], "release"))
+        print(format_guidance(state, "release"))
     print(f"Tagged release v{state.version}")
     return 0
 
@@ -105,7 +113,7 @@ def command_doctor(args: argparse.Namespace) -> int:
     for line in findings:
         print(f"- {line}")
     if mommy_enabled(args):
-        print(enforce.mommy_guidance(state, [], "doctor"))
+        print(format_guidance(state, "doctor"))
     return 0
 
 
@@ -116,7 +124,7 @@ def command_audit(args: argparse.Namespace) -> int:
     for path in sorted(reports.keys(), key=lambda p: str(p)):
         print(f"- {path}")
     if mommy_enabled(args):
-        print(enforce.mommy_guidance(state, reports.keys(), "audit"))
+        print(format_guidance(state, "audit", drift=reports.keys()))
     return 0
 
 
@@ -136,7 +144,7 @@ def command_guide(args: argparse.Namespace) -> int:
     for cmd in suggestions:
         print(f"- {cmd}")
     if mommy_enabled(args):
-        print(enforce.mommy_guidance(state, drift, "guide"))
+        print(format_guidance(state, "guide", drift=drift))
     return 0
 
 

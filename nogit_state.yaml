@@ -11,6 +11,9 @@ gates:
   tests_command: pytest -q
   require_green_for_release: true
   require_clean_worktree_for_release: true
+  coverage:
+    enabled: false
+    min_percent: null
 derivation:
   timezone: UTC
   ignore_types: []

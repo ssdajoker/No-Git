@@ -11,3 +11,4 @@ All notable changes to this project will be documented in this file.
 - Simplify git engine and cleanup
 - Embed full No-git context pack
 - Enforce verify rules and richer audit
+- Add docs and CLI/adapters tests

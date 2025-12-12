@@ -9,7 +9,7 @@ This repository is used to exercise the No-git workflow. All work should be done
 - Status: in-progress
 - Backend: git (trunk=main)
 - Last tag: (none)
-- Unreleased commits: 6
+- Unreleased commits: 7
 <!-- NOGIT:END Status Summary -->
 
 <!-- NOGIT:BEGIN Command Index -->
@@ -38,6 +38,7 @@ python -m nogit guide
 python -m nogit fix
 python -m nogit verify
 ```
+Add `--mommy` to any command for guided next steps.
 
 See `nogit_state.yaml` for canonical project metadata.
 
