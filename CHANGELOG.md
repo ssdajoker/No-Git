@@ -9,8 +9,12 @@ All notable changes to this project will be documented in this file.
 - CI event protocol and offline terminal layer
 - Transport handoff bundles and mbox
 - Transport policy enforcement
+- harden bundle workflow and capsule helpers
 
 ### Changed
 - Simplify git engine and cleanup
 - Embed full No-git context pack
 - Enforce verify rules and richer audit
+
+### Fixed
+- stabilize docs derivation and transport
