@@ -13,7 +13,7 @@ from .guidance import format_guidance
 from .ci import emit_event, ingest_event, load_latest_event
 from .lock import file_lock
 from .policy import decide
-from .seal import maybe_print_seal, SEAL_ART
+from .brand.seal import render_seal, frames_seal, play_animation, SIGNATURE
 from .vcs.git_cli import get_adapter
 
 
@@ -136,6 +136,8 @@ def command_verify(args: argparse.Namespace) -> int:
     if mommy_enabled(args):
         print(format_guidance(state, "verify", drift=result.drift_paths))
     print("Verified: derived outputs match and tests passed.")
+    if getattr(args, "seal", False) or os.environ.get("NOGIT_SEAL") == "1":
+        print(render_seal(style=os.environ.get("NOGIT_STYLE", "slash")))
     return 0
 
 
@@ -352,8 +354,8 @@ def command_gauntlet(args: argparse.Namespace) -> int:
             f"# Gauntlet Tier {tier}\n\n- Success: {'yes' if success else 'no'}\n" + "\n".join(f"- {name}: {res}" for name, res in steps_run),
             encoding="utf-8",
         )
-        if (seal or os.environ.get("NOGIT_SEAL")) and success:
-            maybe_print_seal(True)
+        if (seal or os.environ.get("NOGIT_SEAL") == "1") and success:
+            print(render_seal(style=os.environ.get("NOGIT_STYLE", "slash")))
         elif success:
             print("Gauntlet tier passed.")
     return 0 if success else 1
@@ -576,6 +578,8 @@ def command_capsule(args: argparse.Namespace) -> int:
             subprocess.run(["git", "clone", str(bundle_path), str(tempdir)], check=True)
             code = main(["--state", str(tempdir / "nogit_state.yaml"), "verify"])
             ok = ok and (code == 0)
+        if ok and (getattr(args, "seal", False) or os.environ.get("NOGIT_SEAL") == "1"):
+            print(render_seal(style=os.environ.get("NOGIT_STYLE", "slash")))
         return 0 if ok else 1
     return 1
 
@@ -669,6 +673,7 @@ def build_parser() -> argparse.ArgumentParser:
     capsule_sub.add_parser("build", help="Build capsule (bundle + state snapshot)")
     cap_verify = capsule_sub.add_parser("verify", help="Verify capsule files exist and state matches")
     cap_verify.add_argument("--path", help="Path to capsule directory", default=None)
+    cap_verify.add_argument("--seal", action="store_true", help="Print seal on success")
 
     decide_parser = sub.add_parser("decide", help="Policy-based decision helper")
     decide_parser.add_argument("--goal", default="ship", help="Goal (e.g., ship, verify)")
@@ -677,6 +682,12 @@ def build_parser() -> argparse.ArgumentParser:
     gauntlet.add_argument("--tier", type=int, default=0, help="Tier level (0-5)")
     gauntlet.add_argument("--seal", action="store_true", help="Print ASCII seal on success")
     gauntlet.add_argument("--json", action="store_true", help="Reserved for JSON output (writes reports instead).")
+
+    seal_cmd = sub.add_parser("seal", help="Print No-git seal")
+    seal_cmd.add_argument("--style", choices=["slash", "loop", "crest"], default="slash")
+    seal_cmd.add_argument("--animate", action="store_true")
+    seal_cmd.add_argument("--no-color", action="store_true")
+    seal_cmd.add_argument("--width", type=int, default=80)
     return parser
 
 
@@ -721,6 +732,16 @@ def main(argv: Optional[list] = None) -> int:
         return command_gauntlet(args)
     if command == "endrun":
         return command_endrun(args)
+    if command == "seal":
+        style = getattr(args, "style", "slash")
+        use_color = not getattr(args, "no_color", False)
+        seal_text = render_seal(style=style, color="color" if use_color else "ascii", width=getattr(args, "width", 80))
+        if getattr(args, "animate", False):
+            frames = frames_seal(style=style)
+            play_animation(frames)
+        else:
+            print(seal_text)
+        return 0
     parser.print_help()
     return 1
 

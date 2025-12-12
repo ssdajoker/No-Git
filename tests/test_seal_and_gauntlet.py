@@ -13,5 +13,5 @@ def test_seal_prints_on_success(tmp_path: Path, capsys):
     (tmp_path / ".git").mkdir()
     code = cli.main(["--state", str(state_path), "gauntlet", "--tier", "0", "--seal"])
     out = capsys.readouterr().out
-    assert SEAL_ART.splitlines()[0] in out
+    assert "NO-GIT :: VERIFIED" in out
     assert code == 0
