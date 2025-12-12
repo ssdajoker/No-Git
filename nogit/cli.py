@@ -159,6 +159,8 @@ def command_release(args: argparse.Namespace) -> int:
         else:
             print("Next: ensure clean tree (`git status`), run `python -m nogit fix`, then `python -m nogit verify`.")
         return int(exc.code) if isinstance(exc.code, int) else 1
+    if getattr(args, "seal", False) or os.environ.get("NOGIT_SEAL") == "1":
+        print(render_seal(style=os.environ.get("NOGIT_STYLE", "slash")))
     if mommy_enabled(args):
         print(format_guidance(state, "release"))
     print(f"Tagged release v{state.version}")
@@ -549,6 +551,8 @@ def command_capsule(args: argparse.Namespace) -> int:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
         print(f"Capsule built at {out_dir}")
+        if (getattr(args, "seal", False) or os.environ.get("NOGIT_SEAL") == "1"):
+            print(render_seal(style=os.environ.get("NOGIT_STYLE", "slash")))
         return 0
     if args.capsule_command == "verify":
         target_dir = Path(getattr(args, "path", out_dir))
@@ -670,7 +674,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     capsule = sub.add_parser("capsule", help="Capsule helpers")
     capsule_sub = capsule.add_subparsers(dest="capsule_command", required=True)
-    capsule_sub.add_parser("build", help="Build capsule (bundle + state snapshot)")
+    cap_build = capsule_sub.add_parser("build", help="Build capsule (bundle + state snapshot)")
+    cap_build.add_argument("--seal", action="store_true", help="Print seal on success")
     cap_verify = capsule_sub.add_parser("verify", help="Verify capsule files exist and state matches")
     cap_verify.add_argument("--path", help="Path to capsule directory", default=None)
     cap_verify.add_argument("--seal", action="store_true", help="Print seal on success")
