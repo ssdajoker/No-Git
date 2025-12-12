@@ -125,6 +125,39 @@ class DerivationConfig:
             audit_markdown=str(data.get("audit_markdown", "nogit_audit.md")),
             section_order=tuple(section_order),
             type_map=type_map or DerivationConfig().type_map,
+    )
+
+
+@dataclass
+class TransportConfig:
+    mode: str = "offline"
+    preferred: str = "bundle"
+    bundle_refs: str = "--all"
+    include_tags: bool = True
+    output_dir: str = "dist"
+    name_template: str = "{project}-{version}-{sha}"
+    handoff_instructions: bool = True
+
+    @staticmethod
+    def from_dict(data: Optional[Dict[str, Any]]) -> "TransportConfig":
+        if data is None:
+            data = {}
+        _require(isinstance(data, dict), "transport must be a mapping")
+        mode = data.get("mode", "offline")
+        preferred = data.get("preferred", "bundle")
+        bundle_refs = data.get("bundle_refs", "--all")
+        include_tags = bool(data.get("include_tags", True))
+        output_dir = data.get("output_dir", "dist")
+        name_template = data.get("name_template", "{project}-{version}-{sha}")
+        handoff_instructions = bool(data.get("handoff_instructions", True))
+        return TransportConfig(
+            mode=str(mode),
+            preferred=str(preferred),
+            bundle_refs=str(bundle_refs),
+            include_tags=include_tags,
+            output_dir=str(output_dir),
+            name_template=str(name_template),
+            handoff_instructions=handoff_instructions,
         )
 
 
@@ -140,6 +173,7 @@ class State:
     derivation: DerivationConfig = field(default_factory=DerivationConfig)
     phase_rail: Dict[str, Any] = field(default_factory=dict)
     ux: Dict[str, Any] = field(default_factory=dict)
+    transport: TransportConfig = field(default_factory=TransportConfig)
 
     @staticmethod
     def load(path: Path) -> "State":
@@ -170,6 +204,7 @@ class State:
         _require(bool(backend.tag_prefix), "backend.tag_prefix must be non-empty")
         gates = GatesConfig.from_dict(data["gates"])
         derivation = DerivationConfig.from_dict(data.get("derivation"))
+        transport = TransportConfig.from_dict(data.get("transport"))
         _require(derivation.timezone.upper() == "UTC", "derivation.timezone must be UTC")
         _require(set(derivation.section_order) >= set(derivation.type_map.values()), "section_order must include all type_map values")
         phase_rail = data.get("phase_rail") or {}
@@ -185,6 +220,7 @@ class State:
             derivation=derivation,
             phase_rail=phase_rail,
             ux=ux,
+            transport=transport,
         )
 
     @property

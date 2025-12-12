@@ -9,6 +9,7 @@ from . import enforce
 from .state import State, StateValidationError
 from .guidance import format_guidance
 from .ci import emit_event, ingest_event, load_latest_event
+from .vcs.git_cli import get_adapter
 
 
 DEFAULT_STATE_CONTENT = """project: No-git Sample
@@ -243,6 +244,56 @@ def command_push(args: argparse.Namespace) -> int:
     return proc.returncode
 
 
+def _bundle_name(state: State, sha: str) -> str:
+    template = state.transport.name_template
+    return template.format(project=state.project, version=state.version, sha=sha)
+
+
+def command_handoff_bundle(args: argparse.Namespace) -> int:
+    state = load_state(Path(args.state))
+    adapter_root = Path(get_adapter(state.backend.repo_path).root_path)
+    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=adapter_root, check=True, capture_output=True, text=True).stdout.strip()
+    name = _bundle_name(state, sha)
+    out_dir = adapter_root / state.transport.output_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
+    bundle_path = out_dir / f"{name}.bundle"
+    refs = state.transport.bundle_refs.split()
+    cmd = ["git", "bundle", "create", str(bundle_path), *refs]
+    if state.transport.include_tags and "--tags" not in refs:
+        cmd.append("--tags")
+    result = subprocess.run(cmd, cwd=adapter_root)
+    if result.returncode != 0:
+        return result.returncode
+    handoff = out_dir / "handoff.md"
+    if state.transport.handoff_instructions:
+        handoff.write_text(
+            f"# No-git Handoff\n\nBundle: {bundle_path}\nNext:\n- Transfer the bundle to the target machine.\n- On target: `git clone {bundle_path} -b {state.backend.trunk} <dir>` or `git pull {bundle_path} {state.backend.trunk}`.\n",
+            encoding="utf-8",
+        )
+    print(f"Bundle created at {bundle_path}")
+    return 0
+
+
+def command_handoff_mbox(args: argparse.Namespace) -> int:
+    state = load_state(Path(args.state))
+    adapter_root = Path(get_adapter(state.backend.repo_path).root_path)
+    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=adapter_root, check=True, capture_output=True, text=True).stdout.strip()
+    name = _bundle_name(state, sha)
+    out_dir = adapter_root / state.transport.output_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
+    mbox_path = out_dir / f"{name}.mbox"
+    with mbox_path.open("w", encoding="utf-8") as fh:
+        subprocess.run(["git", "format-patch", "--stdout", state.backend.trunk], cwd=adapter_root, check=True, stdout=fh)
+    handoff = out_dir / "handoff.md"
+    if state.transport.handoff_instructions:
+        handoff.write_text(
+            f"# No-git Handoff (mbox)\n\nMbox: {mbox_path}\nNext:\n- Apply with `git am {mbox_path}` on target.\n",
+            encoding="utf-8",
+        )
+    print(f"Mbox created at {mbox_path}")
+    return 0
+
+
 def command_cov(args: argparse.Namespace) -> int:
     state = load_state(Path(args.state))
     # run tests command
@@ -352,6 +403,11 @@ def build_parser() -> argparse.ArgumentParser:
     ci_sub.add_parser("status", help="Show latest CI event")
     ingest = ci_sub.add_parser("ingest", help="Ingest CI event file")
     ingest.add_argument("path", help="Path to CI event json")
+
+    handoff = sub.add_parser("handoff", help="Offline transport helpers")
+    handoff_sub = handoff.add_subparsers(dest="handoff_command", required=True)
+    handoff_sub.add_parser("bundle", help="Create git bundle handoff")
+    handoff_sub.add_parser("mbox", help="Create mbox handoff")
     return parser
 
 
@@ -383,6 +439,11 @@ def main(argv: Optional[list] = None) -> int:
         return command_cov(args)
     if command == "ci":
         return command_ci(args)
+    if command == "handoff":
+        if args.handoff_command == "bundle":
+            return command_handoff_bundle(args)
+        if args.handoff_command == "mbox":
+            return command_handoff_mbox(args)
     if command == "endrun":
         return command_endrun(args)
     parser.print_help()

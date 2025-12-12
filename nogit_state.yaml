@@ -14,6 +14,14 @@ gates:
   coverage:
     enabled: false
     min_percent: null
+transport:
+  mode: offline
+  preferred: bundle
+  bundle_refs: --all
+  include_tags: true
+  output_dir: dist
+  name_template: "{project}-{version}-{sha}"
+  handoff_instructions: true
 derivation:
   timezone: UTC
   ignore_types: []
