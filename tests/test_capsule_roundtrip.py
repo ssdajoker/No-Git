@@ -33,9 +33,9 @@ def test_capsule_round_trip(tmp_path: Path):
     # Build capsule
     code = cli.main(["--state", str(state_path), "capsule", "build"])
     assert code == 0
-    dist = repo / "dist"
-    bundle = next(dist.glob("*.bundle"))
-    snapshot = next(dist.glob("*-state.json"))
+    capsule_dir = repo / "dist" / "capsules"
+    bundle = next(capsule_dir.rglob("repo.bundle"))
+    snapshot = next(capsule_dir.rglob("nogit_state_snapshot.json"))
     assert bundle.exists()
     assert snapshot.exists()
 
@@ -44,6 +44,5 @@ def test_capsule_round_trip(tmp_path: Path):
     recv.mkdir()
     clone_dir = recv / "clone"
     _git(recv, "clone", str(bundle), str(clone_dir))
-    # verify using capsule verify in source repo
-    code = cli.main(["--state", str(state_path), "capsule", "verify"])
+    code = cli.main(["--state", str(state_path), "capsule", "verify", "--path", str(bundle.parent)])
     assert code == 0

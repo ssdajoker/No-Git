@@ -10,6 +10,7 @@ from .derive.changelog import derive_changelog
 from .derive.docs import derive_docs
 from .state import State
 from .vcs.git_cli import get_adapter
+from .lock import atomic_write
 
 
 @dataclass
@@ -21,7 +22,7 @@ class DerivationResult:
 def _write_outputs(outputs: Dict[Path, str]) -> None:
     for path, content in outputs.items():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
+        atomic_write(path, content)
 
 
 def derive_outputs(state: State) -> Dict[Path, str]:

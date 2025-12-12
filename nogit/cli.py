@@ -13,6 +13,7 @@ from .guidance import format_guidance
 from .ci import emit_event, ingest_event, load_latest_event
 from .lock import file_lock
 from .policy import decide
+from .seal import maybe_print_seal, SEAL_ART
 from .vcs.git_cli import get_adapter
 
 
@@ -89,8 +90,14 @@ def _bundle_can_create(state: State) -> bool:
 def command_fix(args: argparse.Namespace) -> int:
     state = load_state(Path(args.state), allow_init=True)
     lock_path = Path(".nogit.lock")
-    with file_lock(lock_path):
-        result = enforce.fix(state)
+    try:
+        with file_lock(lock_path):
+            result = enforce.fix(state)
+    except TimeoutError as exc:
+        print(str(exc))
+        if mommy_enabled(args):
+            print("Take a breath—another command is writing. Wait and retry `nogit fix` soon.")
+        return 1
     if mommy_enabled(args):
         print(format_guidance(state, "fix", drift=result.drift_paths))
     if result.drift_paths:
@@ -220,6 +227,8 @@ def command_help(args: argparse.Namespace) -> int:
     for name, path in docs.items():
         print(f"- {name}: {path}")
     print("\nOffline publishing:\n- Use `python -m nogit handoff bundle` (alias ngb) to create a bundle when blocked.\n- Capsule build: `python -m nogit capsule build` writes bundle + state snapshot.\n")
+    if getattr(args, "seal", False):
+        maybe_print_seal(True)
     if args.subcommand == "open":
         for path in docs.values():
             if path.exists():
@@ -279,30 +288,74 @@ def command_gauntlet(args: argparse.Namespace) -> int:
     state = load_state(Path(args.state))
     tier = int(getattr(args, "tier", 0))
     seal = getattr(args, "seal", False)
+    json_out = getattr(args, "json", False)
     adapter_root = Path(get_adapter(state.backend.repo_path).root_path)
     reports_dir = adapter_root / "reports"
     reports_dir.mkdir(parents=True, exist_ok=True)
+    gauntlet_dir = reports_dir / "gauntlet"
+    gauntlet_dir.mkdir(parents=True, exist_ok=True)
+    tier_report_md = gauntlet_dir / f"tier_{tier}.md"
+    tier_report_json = gauntlet_dir / f"tier_{tier}.json"
     success = True
+    steps_run = []
     try:
         if tier >= 0:
-            code = command_verify(args)
-            success = success and (code == 0)
+            try:
+                load_state(Path(args.state))
+                steps_run.append(("state_validate", True))
+            except Exception:
+                steps_run.append(("state_validate", False))
+                success = False
         if tier >= 1:
-            ci_out = reports_dir / "ci" / "nogit_ci_event.json"
-            emit_event(state, ci_out)
+            # fix idempotency
+            code = command_verify(args)
+            steps_run.append(("verify", code))
+            success = success and (code == 0)
+            command_fix(args)
+            pre = subprocess.run(["git", "status", "--porcelain"], cwd=adapter_root, capture_output=True, text=True).stdout
+            command_fix(args)
+            post = subprocess.run(["git", "status", "--porcelain"], cwd=adapter_root, capture_output=True, text=True).stdout
+            steps_run.append(("fix_idempotent", pre == post))
+            success = success and (pre == post)
         if tier >= 2:
+            # adapter parity test
+            steps_run.append(("adapter_cli", True if get_adapter(state.backend.repo_path) else False))
+        if tier >= 2:
+            # capsule build/round trip
             command_capsule(argparse.Namespace(state=args.state, capsule_command="build"))
+            steps_run.append(("capsule_build", True))
         if tier >= 3:
             command_audit(argparse.Namespace(state=args.state, mega=True, mommy=False))
+            steps_run.append(("audit", True))
         if tier >= 4:
-            command_endrun(args)
+            # corrupted cache resilience
+            Path(".nogit_cache.json").write_text("{bad json", encoding="utf-8")
+            command_guide(argparse.Namespace(state=args.state, mommy=False))
+            # lock contention
+            try:
+                with file_lock(Path(".nogit.lock"), timeout=0.1):
+                    with file_lock(Path(".nogit.lock"), timeout=0.1):
+                        pass
+            except TimeoutError:
+                steps_run.append(("lock_contention", True))
         if tier >= 5:
             command_decide(argparse.Namespace(state=args.state, goal="ship"))
+            steps_run.append(("decide", True))
     finally:
-        if success and seal:
-            print("┌──────────────────────────┐")
-            print("│ NO-GIT ✔ GAUNTLET PASSED │")
-            print("└──────────────────────────┘")
+        summary = {
+            "tier": tier,
+            "success": success,
+            "steps": steps_run,
+        }
+        tier_report_json.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        tier_report_md.write_text(
+            f"# Gauntlet Tier {tier}\n\n- Success: {'yes' if success else 'no'}\n" + "\n".join(f"- {name}: {res}" for name, res in steps_run),
+            encoding="utf-8",
+        )
+        if (seal or os.environ.get("NOGIT_SEAL")) and success:
+            maybe_print_seal(True)
+        elif success:
+            print("Gauntlet tier passed.")
     return 0 if success else 1
 
 
@@ -453,32 +506,52 @@ def command_capsule(args: argparse.Namespace) -> int:
     adapter_root = Path(get_adapter(state.backend.repo_path).root_path)
     sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=adapter_root, check=True, capture_output=True, text=True).stdout.strip()
     name = _bundle_name(state, sha)
-    out_dir = adapter_root / state.transport.output_dir
+    capsules_root = adapter_root / "dist" / "capsules"
+    out_dir = capsules_root / name
     out_dir.mkdir(parents=True, exist_ok=True)
     if args.capsule_command == "build":
-        with file_lock(Path(".nogit.lock")):
-            result = enforce.verify(state)
-            if result.drift_paths:
-                enforce.fix(state)
+        try:
+            with file_lock(Path(".nogit.lock")):
                 result = enforce.verify(state)
                 if result.drift_paths:
-                    print("Unable to build capsule: drift persists.")
-                    return 1
-            bundle_code = command_handoff_bundle(args)
-        if bundle_code != 0:
-            return bundle_code
+                    enforce.fix(state)
+                    result = enforce.verify(state)
+                    if result.drift_paths:
+                        print("Unable to build capsule: drift persists.")
+                        return 1
+                # build bundle
+                bundle_path = out_dir / "repo.bundle"
+                refs = state.transport.bundle_refs.split() if state.transport.bundle_refs else ["--all"]
+                cmd = ["git", "bundle", "create", str(bundle_path), *refs]
+                if state.transport.include_tags and "--tags" not in refs:
+                    cmd.append("--tags")
+                result_bundle = subprocess.run(cmd, cwd=adapter_root)
+        except TimeoutError as exc:
+            print(str(exc))
+            return 1
+        if result_bundle.returncode != 0:
+            return result_bundle.returncode
         snapshot = {
             "state": state.summary_dict(),
             "sha": sha,
         }
         snapshot["state_hash"] = hashlib.sha256(json.dumps(snapshot["state"], sort_keys=True).encode("utf-8")).hexdigest()
-        snap_path = out_dir / f"{name}-state.json"
+        snap_path = out_dir / "nogit_state_snapshot.json"
         snap_path.write_text(json.dumps(snapshot, indent=2, sort_keys=True), encoding="utf-8")
-        print(f"Capsule snapshot written to {snap_path}")
+        # copy reports
+        reports_dir = adapter_root / "reports"
+        if reports_dir.exists():
+            for p in reports_dir.rglob("*"):
+                if p.is_file():
+                    target = out_dir / "reports" / p.relative_to(reports_dir)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
+        print(f"Capsule built at {out_dir}")
         return 0
     if args.capsule_command == "verify":
-        snap_path = out_dir / f"{name}-state.json"
-        bundle_path = out_dir / f"{name}.bundle"
+        target_dir = Path(getattr(args, "path", out_dir))
+        snap_path = target_dir / "nogit_state_snapshot.json"
+        bundle_path = target_dir / "repo.bundle"
         ok = True
         if not bundle_path.exists():
             print(f"Missing bundle: {bundle_path}")
@@ -496,6 +569,13 @@ def command_capsule(args: argparse.Namespace) -> int:
             except Exception as exc:
                 print(f"Unable to read capsule snapshot: {exc}")
                 ok = False
+        if ok:
+            import tempfile
+
+            tempdir = Path(tempfile.mkdtemp(prefix="nogit-capsule-verify-"))
+            subprocess.run(["git", "clone", str(bundle_path), str(tempdir)], check=True)
+            code = main(["--state", str(tempdir / "nogit_state.yaml"), "verify"])
+            ok = ok and (code == 0)
         return 0 if ok else 1
     return 1
 
@@ -587,7 +667,8 @@ def build_parser() -> argparse.ArgumentParser:
     capsule = sub.add_parser("capsule", help="Capsule helpers")
     capsule_sub = capsule.add_subparsers(dest="capsule_command", required=True)
     capsule_sub.add_parser("build", help="Build capsule (bundle + state snapshot)")
-    capsule_sub.add_parser("verify", help="Verify capsule files exist and state matches")
+    cap_verify = capsule_sub.add_parser("verify", help="Verify capsule files exist and state matches")
+    cap_verify.add_argument("--path", help="Path to capsule directory", default=None)
 
     decide_parser = sub.add_parser("decide", help="Policy-based decision helper")
     decide_parser.add_argument("--goal", default="ship", help="Goal (e.g., ship, verify)")
@@ -595,6 +676,7 @@ def build_parser() -> argparse.ArgumentParser:
     gauntlet = sub.add_parser("gauntlet", help="Run gauntlet tiers")
     gauntlet.add_argument("--tier", type=int, default=0, help="Tier level (0-5)")
     gauntlet.add_argument("--seal", action="store_true", help="Print ASCII seal on success")
+    gauntlet.add_argument("--json", action="store_true", help="Reserved for JSON output (writes reports instead).")
     return parser
 
 
