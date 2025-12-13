@@ -6,12 +6,20 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+*.egg-info/
+.pytest_cache/
 
 # Node
 node_modules/
 dist/
 build/
 *.bundle
+
+# Tooling caches
+.pip-cache/
+.pipx-home/
+.pipx-bin/
+.nogit.lock
 
 # Env/config
 .env

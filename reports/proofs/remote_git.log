@@ -1,0 +1,43 @@
+# git status
+On branch codex/nogit-phase2-3
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   .github/workflows/nogit-gauntlet.yml
+	modified:   .github/workflows/nogit.yml
+	modified:   .gitignore
+	modified:   CHANGELOG.md
+	modified:   README.md
+	modified:   docs/JENKINSFILE_SNIPPET.md
+	modified:   nogit/__init__.py
+	modified:   nogit/brand/seal.py
+	modified:   nogit/cli.py
+	modified:   nogit/derive/docs.py
+	modified:   nogit/enforce.py
+	modified:   nogit/lock.py
+	modified:   nogit/seal.py
+	modified:   tests/test_seal_brand.py
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	MANIFEST.in
+	docs/NO_GIT_CHEAT_SHEET.md
+	docs/ONBOARDING.md
+	nogit/gam.py
+	nogit/gauntlet.py
+	nogit/giga.py
+	nogit/version.py
+	pyproject.toml
+	reports/GIGA_AUDIT.json
+	reports/GIGA_AUDIT.md
+	reports/GIGA_SCORECARD.json
+	reports/gauntlet/
+	reports/nogit_cohesion.md
+	scripts/
+	tests/test_gam_ship_audit.py
+	tests/test_gauntlet_tiers.py
+	tests/test_giga_audit.py
+
+no changes added to commit (use "git add" and/or "git commit -a")
+
+# git add -A && git commit (optional)

@@ -9,9 +9,17 @@ from typing import Iterator
 def atomic_write(path: Path, data: str) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = Path(tempfile.gettempdir()) / f".nogit_tmp_{os.getpid()}_{int(time.time() * 1000)}"
-    tmp.write_text(data, encoding="utf-8")
-    os.replace(tmp, path)
+    tmp_fd, tmp_name = tempfile.mkstemp(prefix=".nogit_tmp_", dir=str(path.parent))
+    try:
+        with os.fdopen(tmp_fd, "w", encoding="utf-8") as fh:
+            fh.write(data)
+        os.replace(tmp_name, path)
+    finally:
+        if os.path.exists(tmp_name):
+            try:
+                os.remove(tmp_name)
+            except Exception:
+                pass
 
 
 @contextmanager

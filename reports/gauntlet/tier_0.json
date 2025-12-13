@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {
+      "detail": "state schema validated",
+      "name": "state_validate",
+      "ok": true
+    },
+    {
+      "detail": "markers stable",
+      "name": "marker_parser",
+      "ok": true
+    }
+  ],
+  "success": true,
+  "tier": 0
+}

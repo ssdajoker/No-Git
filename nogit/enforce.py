@@ -148,6 +148,12 @@ def release(state: State) -> None:
     existing_tags = adapter.get_tags()
     if tag_name in existing_tags:
         raise SystemExit(f"Tag {tag_name} already exists")
+    if state.transport.require_signed_tags:
+        root = Path(adapter.root_path)
+        proc = subprocess.run(["git", "tag", "-s", "-m", tag_name, tag_name], cwd=root)
+        if proc.returncode != 0:
+            raise SystemExit("Signed tag creation failed; configure GPG or disable transport.require_signed_tags.")
+        return
     adapter.write_tag(tag_name)
 
 

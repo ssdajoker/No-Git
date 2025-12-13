@@ -41,9 +41,11 @@ def _command_index_block() -> str:
         "nogit guide": "Show phase rail position and next steps",
         "nogit doctor": "Check environment and state validity",
         "nogit audit": "Generate purpose map and audit report",
+        "nogit audit --giga": "Run GIGA audit (reports + scorecard)",
         "nogit fix": "Write derived artifacts",
         "nogit verify": "Check drift and run tests without writing",
         "nogit release": "Tag release after verify on clean tree",
+        "nogit gauntlet --tier N": "Run gauntlet tiers (0-5)",
     }
     lines = []
     for cmd, desc in commands.items():

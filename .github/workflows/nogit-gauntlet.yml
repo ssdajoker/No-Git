@@ -40,9 +40,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          # If you have pyproject extras, prefer: pip install -e '.[dev]'
-          python -m pip install -e .
-          python -m pip install pytest pyyaml
+          python -m pip install -e '.[dev]'
 
       - name: Select which tiers to run for this event
         id: select

@@ -15,6 +15,7 @@ pipeline {
       steps {
         sh 'python -m pip install -r requirements.txt'
         sh 'python -m nogit verify --state nogit_state.yaml'
+        sh 'python -m nogit audit --giga --strict --json --state nogit_state.yaml'
       }
     }
     stage('CI Event') {

@@ -4,6 +4,7 @@ import json
 import hashlib
 import subprocess
 import tempfile
+import sys
 from pathlib import Path
 from typing import Optional
 
@@ -14,6 +15,9 @@ from .ci import emit_event, ingest_event, load_latest_event
 from .lock import file_lock
 from .policy import decide
 from .brand.seal import render_seal, frames_seal, play_animation, SIGNATURE
+from .giga import run_giga_audit
+from .gauntlet import run_gauntlet
+from .gam import run_gam_ship_audit
 from .vcs.git_cli import get_adapter
 
 
@@ -137,7 +141,7 @@ def command_verify(args: argparse.Namespace) -> int:
         print(format_guidance(state, "verify", drift=result.drift_paths))
     print("Verified: derived outputs match and tests passed.")
     if getattr(args, "seal", False) or os.environ.get("NOGIT_SEAL") == "1":
-        print(render_seal(style=os.environ.get("NOGIT_STYLE", "slash")))
+        print(render_seal(style=os.environ.get("NOGIT_STYLE", "slash_cleanroom")))
     return 0
 
 
@@ -154,13 +158,14 @@ def command_release(args: argparse.Namespace) -> int:
         msg = str(exc)
         if msg:
             print(msg)
+        dirty = "not clean" in msg.lower() or "dirty" in msg.lower()
         if mommy_enabled(args):
-            print(format_guidance(state, "release"))
+            print(format_guidance(state, "release", dirty=dirty))
         else:
             print("Next: ensure clean tree (`git status`), run `python -m nogit fix`, then `python -m nogit verify`.")
         return int(exc.code) if isinstance(exc.code, int) else 1
     if getattr(args, "seal", False) or os.environ.get("NOGIT_SEAL") == "1":
-        print(render_seal(style=os.environ.get("NOGIT_STYLE", "slash")))
+        print(render_seal(style=os.environ.get("NOGIT_STYLE", "slash_cleanroom")))
     if mommy_enabled(args):
         print(format_guidance(state, "release"))
     print(f"Tagged release v{state.version}")
@@ -180,10 +185,27 @@ def command_doctor(args: argparse.Namespace) -> int:
 
 def command_audit(args: argparse.Namespace) -> int:
     state = load_state(Path(args.state))
+    if getattr(args, "gam_ship", False):
+        out, code = run_gam_ship_audit(state, run=getattr(args, "run", False), strict=getattr(args, "strict", False))
+        print("Generated GAM ship audit reports:")
+        for name, path in sorted(out.items()):
+            print(f"- {name}: {path}")
+        return code
     reports = enforce.audit(state)
     print("Generated audit reports:")
     for path in sorted(reports.keys(), key=lambda p: str(p)):
         print(f"- {path}")
+    if getattr(args, "giga", False):
+        giga_reports = run_giga_audit(state, strict=getattr(args, "strict", False), apply_fixes=getattr(args, "fix", False))
+        print("Generated GIGA audit reports:")
+        for path in sorted(giga_reports.values(), key=lambda p: str(p)):
+            print(f"- {path}")
+        if getattr(args, "json", False):
+            data = json.loads(giga_reports["json"].read_text(encoding="utf-8"))
+            print(json.dumps(data, indent=2))
+        if mommy_enabled(args):
+            print(format_guidance(state, "audit", drift=list(giga_reports.values())))
+        return 0
     if getattr(args, "mega", False):
         mega = Path("reports/MEGA_AUDIT.md")
         adapter_root = Path(get_adapter(state.backend.repo_path).root_path)
@@ -291,76 +313,16 @@ def command_decide(args: argparse.Namespace) -> int:
 def command_gauntlet(args: argparse.Namespace) -> int:
     state = load_state(Path(args.state))
     tier = int(getattr(args, "tier", 0))
-    seal = getattr(args, "seal", False)
-    json_out = getattr(args, "json", False)
-    adapter_root = Path(get_adapter(state.backend.repo_path).root_path)
-    reports_dir = adapter_root / "reports"
-    reports_dir.mkdir(parents=True, exist_ok=True)
-    gauntlet_dir = reports_dir / "gauntlet"
-    gauntlet_dir.mkdir(parents=True, exist_ok=True)
-    tier_report_md = gauntlet_dir / f"tier_{tier}.md"
-    tier_report_json = gauntlet_dir / f"tier_{tier}.json"
-    success = True
-    steps_run = []
-    try:
-        if tier >= 0:
-            try:
-                load_state(Path(args.state))
-                steps_run.append(("state_validate", True))
-            except Exception:
-                steps_run.append(("state_validate", False))
-                success = False
-        if tier >= 1:
-            # fix idempotency
-            code = command_verify(args)
-            steps_run.append(("verify", code))
-            success = success and (code == 0)
-            command_fix(args)
-            pre = subprocess.run(["git", "status", "--porcelain"], cwd=adapter_root, capture_output=True, text=True).stdout
-            command_fix(args)
-            post = subprocess.run(["git", "status", "--porcelain"], cwd=adapter_root, capture_output=True, text=True).stdout
-            steps_run.append(("fix_idempotent", pre == post))
-            success = success and (pre == post)
-        if tier >= 2:
-            # adapter parity test
-            steps_run.append(("adapter_cli", True if get_adapter(state.backend.repo_path) else False))
-        if tier >= 2:
-            # capsule build/round trip
-            command_capsule(argparse.Namespace(state=args.state, capsule_command="build"))
-            steps_run.append(("capsule_build", True))
-        if tier >= 3:
-            command_audit(argparse.Namespace(state=args.state, mega=True, mommy=False))
-            steps_run.append(("audit", True))
-        if tier >= 4:
-            # corrupted cache resilience
-            Path(".nogit_cache.json").write_text("{bad json", encoding="utf-8")
-            command_guide(argparse.Namespace(state=args.state, mommy=False))
-            # lock contention
-            try:
-                with file_lock(Path(".nogit.lock"), timeout=0.1):
-                    with file_lock(Path(".nogit.lock"), timeout=0.1):
-                        pass
-            except TimeoutError:
-                steps_run.append(("lock_contention", True))
-        if tier >= 5:
-            command_decide(argparse.Namespace(state=args.state, goal="ship"))
-            steps_run.append(("decide", True))
-    finally:
-        summary = {
-            "tier": tier,
-            "success": success,
-            "steps": steps_run,
-        }
-        tier_report_json.write_text(json.dumps(summary, indent=2), encoding="utf-8")
-        tier_report_md.write_text(
-            f"# Gauntlet Tier {tier}\n\n- Success: {'yes' if success else 'no'}\n" + "\n".join(f"- {name}: {res}" for name, res in steps_run),
-            encoding="utf-8",
-        )
-        if (seal or os.environ.get("NOGIT_SEAL") == "1") and success:
-            print(render_seal(style=os.environ.get("NOGIT_STYLE", "slash")))
-        elif success:
-            print("Gauntlet tier passed.")
-    return 0 if success else 1
+    result = run_gauntlet(state, tier)
+    if getattr(args, "json", False):
+        data = json.loads(result["json"].read_text(encoding="utf-8"))
+        print(json.dumps(data, indent=2))
+    else:
+        print(f"Gauntlet tier {tier}: {'pass' if result['success'] else 'fail'}")
+        print(f"Report: {result['markdown']}")
+    if (getattr(args, "seal", False) or os.environ.get("NOGIT_SEAL") == "1") and result["success"]:
+        print(render_seal(style=os.environ.get("NOGIT_STYLE", "slash_cleanroom")))
+    return 0 if result["success"] else 1
 
 
 def command_net(args: argparse.Namespace) -> int:
@@ -552,7 +514,7 @@ def command_capsule(args: argparse.Namespace) -> int:
                     target.write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
         print(f"Capsule built at {out_dir}")
         if (getattr(args, "seal", False) or os.environ.get("NOGIT_SEAL") == "1"):
-            print(render_seal(style=os.environ.get("NOGIT_STYLE", "slash")))
+            print(render_seal(style=os.environ.get("NOGIT_STYLE", "slash_cleanroom")))
         return 0
     if args.capsule_command == "verify":
         target_dir = Path(getattr(args, "path", out_dir))
@@ -583,7 +545,7 @@ def command_capsule(args: argparse.Namespace) -> int:
             code = main(["--state", str(tempdir / "nogit_state.yaml"), "verify"])
             ok = ok and (code == 0)
         if ok and (getattr(args, "seal", False) or os.environ.get("NOGIT_SEAL") == "1"):
-            print(render_seal(style=os.environ.get("NOGIT_STYLE", "slash")))
+            print(render_seal(style=os.environ.get("NOGIT_STYLE", "slash_cleanroom")))
         return 0 if ok else 1
     return 1
 
@@ -641,6 +603,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="nogit", description="No-git CLI")
     parser.add_argument("--state", default="nogit_state.yaml", help="Path to state file")
     parser.add_argument("--mommy", action="store_true", help="Enable mommy mode guidance")
+    parser.add_argument("--version", "-V", action="store_true", help="Print version and exit")
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("fix", help="Apply derived outputs to disk")
@@ -649,6 +612,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("doctor", help="Check environment and setup")
     audit_parser = sub.add_parser("audit", help="Generate purpose map and audit report")
     audit_parser.add_argument("--mega", action="store_true", help="Generate Mega Audit report")
+    audit_parser.add_argument("--giga", action="store_true", help="Generate GIGA audit + scorecard")
+    audit_parser.add_argument("--gam-ship", dest="gam_ship", action="store_true", help="Generate GAM v1 ship audit + proofs")
+    audit_parser.add_argument("--run", action="store_true", help="Run proof steps (may use network) for GAM ship audit")
+    audit_parser.add_argument("--fix", action="store_true", help="Apply safe fixes during GIGA audit")
+    audit_parser.add_argument("--strict", action="store_true", help="Run strict checks (tests/idempotency)")
+    audit_parser.add_argument("--json", action="store_true", help="Print GIGA audit JSON to stdout")
     sub.add_parser("guide", help="Friendly guidance on status and next steps")
     help_parser = sub.add_parser("help", help="Show local docs/help")
     help_sub = help_parser.add_subparsers(dest="subcommand")
@@ -685,70 +654,120 @@ def build_parser() -> argparse.ArgumentParser:
 
     gauntlet = sub.add_parser("gauntlet", help="Run gauntlet tiers")
     gauntlet.add_argument("--tier", type=int, default=0, help="Tier level (0-5)")
-    gauntlet.add_argument("--seal", action="store_true", help="Print ASCII seal on success")
+    gauntlet.add_argument("--seal", action="store_true", help="Print seal on success")
     gauntlet.add_argument("--json", action="store_true", help="Reserved for JSON output (writes reports instead).")
 
     seal_cmd = sub.add_parser("seal", help="Print No-git seal")
-    seal_cmd.add_argument("--style", choices=["slash", "loop", "crest"], default="slash")
+    seal_cmd.add_argument(
+        "--style",
+        choices=["slash_cleanroom", "loop_mzi", "air_vector", "rune_monoline", "crest_sparks", "micro"],
+        default="slash_cleanroom",
+    )
     seal_cmd.add_argument("--animate", action="store_true")
     seal_cmd.add_argument("--no-color", action="store_true")
+    seal_cmd.add_argument("--ascii", action="store_true", help="Force ASCII fallback")
+    seal_cmd.add_argument("--unicode", action="store_true", help="Force Unicode glyphs")
     seal_cmd.add_argument("--width", type=int, default=80)
     return parser
 
 
+def _extract_state_path(argv: list[str]) -> Path:
+    if "--state" not in argv:
+        return Path("nogit_state.yaml")
+    idx = argv.index("--state")
+    if idx + 1 >= len(argv):
+        return Path("nogit_state.yaml")
+    return Path(argv[idx + 1])
+
+
 def main(argv: Optional[list] = None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+
+    if "--version" in argv or "-V" in argv:
+        from .version import tool_version
+
+        tool = tool_version()
+        state_version = None
+        state_path = _extract_state_path(argv)
+        try:
+            state_version = State.load(state_path).version
+        except Exception:
+            state_version = None
+        if state_version and state_version != tool:
+            print(f"nogit {tool} (state {state_version})")
+        else:
+            print(f"nogit {tool}")
+        return 0
+
     parser = build_parser()
     args = parser.parse_args(argv)
     command = args.command
-    if command == "fix":
-        return command_fix(args)
-    if command == "verify":
-        return command_verify(args)
-    if command == "release":
-        return command_release(args)
-    if command == "doctor":
-        return command_doctor(args)
-    if command == "audit":
-        return command_audit(args)
-    if command == "guide":
-        return command_guide(args)
-    if command == "help":
-        return command_help(args)
-    if command == "net":
-        return command_net(args)
-    if command == "prefetch":
-        return command_prefetch(args)
-    if command == "push":
-        return command_push(args)
-    if command == "cov":
-        return command_cov(args)
-    if command == "ci":
-        return command_ci(args)
-    if command == "handoff":
-        if args.handoff_command == "bundle":
-            return command_handoff_bundle(args)
-        if args.handoff_command == "mbox":
-            return command_handoff_mbox(args)
-    if command == "capsule":
-        return command_capsule(args)
-    if command == "decide":
-        return command_decide(args)
-    if command == "gauntlet":
-        return command_gauntlet(args)
-    if command == "endrun":
-        return command_endrun(args)
-    if command == "seal":
-        style = getattr(args, "style", "slash")
-        use_color = not getattr(args, "no_color", False)
-        seal_text = render_seal(style=style, color="color" if use_color else "ascii", width=getattr(args, "width", 80))
-        if getattr(args, "animate", False):
-            frames = frames_seal(style=style)
-            play_animation(frames)
-        else:
-            print(seal_text)
-        return 0
-    parser.print_help()
-    return 1
+    try:
+        if command == "fix":
+            return command_fix(args)
+        if command == "verify":
+            return command_verify(args)
+        if command == "release":
+            return command_release(args)
+        if command == "doctor":
+            return command_doctor(args)
+        if command == "audit":
+            return command_audit(args)
+        if command == "guide":
+            return command_guide(args)
+        if command == "help":
+            return command_help(args)
+        if command == "net":
+            return command_net(args)
+        if command == "prefetch":
+            return command_prefetch(args)
+        if command == "push":
+            return command_push(args)
+        if command == "cov":
+            return command_cov(args)
+        if command == "ci":
+            return command_ci(args)
+        if command == "handoff":
+            if args.handoff_command == "bundle":
+                return command_handoff_bundle(args)
+            if args.handoff_command == "mbox":
+                return command_handoff_mbox(args)
+        if command == "capsule":
+            return command_capsule(args)
+        if command == "decide":
+            return command_decide(args)
+        if command == "gauntlet":
+            return command_gauntlet(args)
+        if command == "endrun":
+            return command_endrun(args)
+        if command == "seal":
+            style = getattr(args, "style", "slash_cleanroom")
+            use_color = not getattr(args, "no_color", False)
+            unicode_mode = "ascii" if getattr(args, "ascii", False) else (
+                "unicode" if getattr(args, "unicode", False) else "auto"
+            )
+            seal_text = render_seal(
+                style=style,
+                color="color" if use_color else "ascii",
+                width=getattr(args, "width", 80),
+                unicode=unicode_mode,
+            )
+            if getattr(args, "animate", False):
+                frames = frames_seal(style=style, unicode=unicode_mode)
+                play_animation(frames)
+            else:
+                print(seal_text)
+            return 0
+        parser.print_help()
+        return 1
+    except FileNotFoundError as exc:
+        if getattr(exc, "filename", None) == "git":
+            print("git executable not found. Install git and ensure it's on your PATH.")
+            if mommy_enabled(args):
+                print("Take a breath—git is missing. Install it, then rerun `nogit doctor`.")
+            return 127
+        raise
 
 
 if __name__ == "__main__":

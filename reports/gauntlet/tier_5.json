@@ -1,0 +1,61 @@
+{
+  "steps": [
+    {
+      "detail": "state schema validated",
+      "name": "state_validate",
+      "ok": true
+    },
+    {
+      "detail": "markers stable",
+      "name": "marker_parser",
+      "ok": true
+    },
+    {
+      "detail": "verify is non-mutating",
+      "name": "verify_non_mutating",
+      "ok": true
+    },
+    {
+      "detail": "fix idempotent",
+      "name": "fix_idempotent",
+      "ok": true
+    },
+    {
+      "detail": "derive stable",
+      "name": "derive_deterministic",
+      "ok": true
+    },
+    {
+      "detail": "adapter matches git CLI",
+      "name": "adapter_parity",
+      "ok": true
+    },
+    {
+      "detail": "capsule built at /home/mrjenkins/Documents/No-Git/dist/capsules/No-git Playground-0.1.0-9ff24d02ca63aa80009b942961182edd82b81f23",
+      "name": "capsule_build",
+      "ok": true
+    },
+    {
+      "detail": "bundle round-trip verified",
+      "name": "bundle_round_trip",
+      "ok": true
+    },
+    {
+      "detail": "cache corruption contained and lock contention enforced",
+      "name": "chaos_resilience",
+      "ok": true
+    },
+    {
+      "detail": "dirty tree blocks release (gate enforced)",
+      "name": "policy_enforced",
+      "ok": true
+    },
+    {
+      "detail": "offline push blocked; bundle path offered",
+      "name": "push_guidance",
+      "ok": true
+    }
+  ],
+  "success": true,
+  "tier": 5
+}

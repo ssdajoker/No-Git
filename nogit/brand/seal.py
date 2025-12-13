@@ -1,8 +1,7 @@
 import os
 import sys
 import time
-from typing import List
-
+from typing import Dict, List, Tuple
 
 ION_BLUE = (0, 195, 255)
 HAZE_SILVER = (221, 225, 230)
@@ -10,13 +9,21 @@ PHOTON_VIOLET = (201, 148, 255)
 PLASMA_PINK = (255, 122, 219)
 LASER_GOLD = (255, 239, 136)
 
+ANSI_256 = {
+    ION_BLUE: 45,
+    HAZE_SILVER: 250,
+    PHOTON_VIOLET: 141,
+    PLASMA_PINK: 205,
+    LASER_GOLD: 179,
+}
+
 SIGNATURE = "NO-GIT :: VERIFIED"
 
 
-def supports_ansi() -> bool:
+def supports_ansi(stream=sys.stdout) -> bool:
     if os.environ.get("NOGIT_NO_ANSI") == "1":
         return False
-    return sys.stdout.isatty()
+    return getattr(stream, "isatty", lambda: False)()
 
 
 def supports_truecolor() -> bool:
@@ -43,82 +50,156 @@ def enable_windows_ansi_best_effort() -> None:
         pass
 
 
-def _rgb(r, g, b) -> str:
-    return f"\x1b[38;2;{r};{g};{b}m"
-
-
-def _reset() -> str:
-    return "\x1b[0m"
-
-
-def _maybe_color(text: str, rgb) -> str:
-    if not supports_ansi():
+def _colorize(text: str, rgb: Tuple[int, int, int], enabled: bool) -> str:
+    if not enabled:
         return text
     if supports_truecolor():
-        return f"{_rgb(*rgb)}{text}{_reset()}"
-    return text
+        return f"\x1b[38;2;{rgb[0]};{rgb[1]};{rgb[2]}m{text}\x1b[0m"
+    code = ANSI_256.get(rgb, 15)
+    return f"\x1b[38;5;{code}m{text}\x1b[0m"
 
 
-def _frame_slash(color: bool, width: int) -> str:
-    blade = _maybe_color("╲", ION_BLUE) if color else "\\"
-    fringe = _maybe_color("/", PHOTON_VIOLET) if color else "/"
-    lines = [
-        f"   {fringe}    {_maybe_color('~~~', HAZE_SILVER)}",
-        f"    {blade}{_maybe_color('===>', ION_BLUE) if color else '===>'}",
-        f"     {_maybe_color('·', LASER_GOLD) if color else '*'}   {SIGNATURE}",
-    ]
-    return "\n".join(line[:width] for line in lines)
+def _choose_unicode(unicode: str) -> bool:
+    if unicode == "ascii":
+        return False
+    if unicode == "unicode":
+        return True
+    if os.environ.get("NOGIT_ASCII") == "1":
+        return False
+    return True
 
 
-def _frame_loop(color: bool, width: int) -> str:
-    loop = _maybe_color("◌", PLASMA_PINK) if color else "o"
-    crest = _maybe_color("◎", ION_BLUE) if color else "O"
-    lines = [
-        f"   {loop}{_maybe_color('~', HAZE_SILVER)}{loop}{_maybe_color('~', HAZE_SILVER)}{loop}",
-        f"    {crest}   {SIGNATURE}",
-    ]
-    return "\n".join(line[:width] for line in lines)
+STYLE_ART: Dict[str, Dict[str, List[str]]] = {
+    "slash_cleanroom": {
+        "unicode": [
+            "   ╲    ─── ion spray ",
+            "    ╲═══╱    beam →",
+            "     ·      NO-GIT :: VERIFIED",
+        ],
+        "ascii": [
+            "   \\    --- ion spray ",
+            "    \\===/    beam ->",
+            "     *      NO-GIT :: VERIFIED",
+        ],
+    },
+    "loop_mzi": {
+        "unicode": [
+            "   ◌~◌~◌    interference fringe",
+            "    ◎      NO-GIT :: VERIFIED",
+        ],
+        "ascii": [
+            "   o~o~o    interference fringe",
+            "    O      NO-GIT :: VERIFIED",
+        ],
+    },
+    "air_vector": {
+        "unicode": [
+            " ~~~  >>>    flow aligned",
+            "   ╱╲         NO-GIT :: VERIFIED",
+        ],
+        "ascii": [
+            " ~~~  >>>    flow aligned",
+            "   /\\         NO-GIT :: VERIFIED",
+        ],
+    },
+    "rune_monoline": {
+        "unicode": [
+            "  ╲╱╲╱   etched control",
+            "   ╳     NO-GIT :: VERIFIED",
+        ],
+        "ascii": [
+            "  \\/\\/   etched control",
+            "   x     NO-GIT :: VERIFIED",
+        ],
+    },
+    "crest_sparks": {
+        "unicode": [
+            " ✶  ═══  ✶  ion crest",
+            "    ║║     NO-GIT :: VERIFIED",
+        ],
+        "ascii": [
+            " *  ===  *  ion crest",
+            "    ||     NO-GIT :: VERIFIED",
+        ],
+    },
+    "micro": {
+        "unicode": ["NO-GIT :: VERIFIED"],
+        "ascii": ["NO-GIT :: VERIFIED"],
+    },
+}
 
 
-def _frame_crest(color: bool, width: int) -> str:
-    spark = _maybe_color("✶", LASER_GOLD) if color else "*"
-    line = f"{spark} NO-GIT :: VERIFIED {spark}"
-    return line[:width]
+def _apply_palette(lines: List[str], use_color: bool) -> List[str]:
+    # Light touch: beam ion-blue, structure silver, accents violet/pink, spark gold.
+    colored: List[str] = []
+    for line in lines:
+        line = line.replace("ion", _colorize("ion", HAZE_SILVER, use_color))
+        line = line.replace("spray", _colorize("spray", PHOTON_VIOLET, use_color))
+        line = line.replace("beam", _colorize("beam", ION_BLUE, use_color))
+        line = line.replace("flow", _colorize("flow", HAZE_SILVER, use_color))
+        line = line.replace("aligned", _colorize("aligned", PLASMA_PINK, use_color))
+        line = line.replace("etched", _colorize("etched", HAZE_SILVER, use_color))
+        line = line.replace("control", _colorize("control", PHOTON_VIOLET, use_color))
+        line = line.replace("crest", _colorize("crest", PHOTON_VIOLET, use_color))
+        line = line.replace("interference", _colorize("interference", HAZE_SILVER, use_color))
+        line = line.replace("fringe", _colorize("fringe", PLASMA_PINK, use_color))
+        line = line.replace("NO-GIT :: VERIFIED", _colorize(SIGNATURE, ION_BLUE, use_color))
+        line = line.replace("✶", _colorize("✶", LASER_GOLD, use_color))
+        line = line.replace("·", _colorize("·", LASER_GOLD, use_color))
+        line = line.replace("◎", _colorize("◎", ION_BLUE, use_color))
+        colored.append(line)
+    return colored
 
 
-def render_seal(style: str = "slash", color: str = "auto", width: int = 80) -> str:
+def _render_lines(style: str, use_unicode: bool) -> List[str]:
+    art = STYLE_ART.get(style, STYLE_ART["slash_cleanroom"])
+    key = "unicode" if use_unicode else "ascii"
+    return art[key]
+
+
+def render_seal(style: str = "slash_cleanroom", color: str = "auto", width: int = 80, unicode: str = "auto") -> str:
     if os.environ.get("NOGIT_STYLE"):
         style = os.environ["NOGIT_STYLE"]
+    use_unicode = _choose_unicode(unicode)
     use_color = supports_ansi() if color == "auto" else (color == "color")
-    if style == "loop":
-        return _frame_loop(use_color, width)
-    if style == "crest":
-        return _frame_crest(use_color, width)
-    return _frame_slash(use_color, width)
+    lines = _render_lines(style, use_unicode)
+    lines = _apply_palette(lines, use_color)
+    trimmed = [line[:width].rstrip() for line in lines]
+    return "\n".join(trimmed)
 
 
-def frames_seal(style: str = "slash", fps: int = 30, duration: float = 1.2) -> List[str]:
+def _phase_frame(style: str, stage: str, use_unicode: bool, use_color: bool, width: int) -> str:
+    base = _render_lines(style, use_unicode)
+    if stage == "air":
+        overlay = [" ~~~   >>>", ""]
+    elif stage == "sweep":
+        overlay = ["    ╲═══╱" if use_unicode else "    \\===/", ""]
+    elif stage == "ion":
+        overlay = ["     ·   o", ""]
+    else:
+        overlay = ["", ""]
+    padded = []
+    for idx, line in enumerate(base):
+        extra = overlay[idx] if idx < len(overlay) else ""
+        padded.append((extra + " " + line).strip())
+    return "\n".join(_apply_palette([p[:width] for p in padded], use_color))
+
+
+def frames_seal(style: str = "slash_cleanroom", fps: int = 12, duration: float = 1.2, unicode: str = "auto") -> List[str]:
     total = max(1, int(fps * duration))
+    use_unicode = _choose_unicode(unicode)
+    use_color = supports_ansi()
     frames: List[str] = []
     for idx in range(total):
         phase = idx / total
-        color = supports_ansi()
-        if style == "loop":
-            base = _frame_loop(color, 80)
-            frames.append(base)
-            continue
-        if style == "crest":
-            frames.append(_frame_crest(color, 80))
-            continue
-        # slash animation phases
         if phase < 0.25:
-            frames.append("~" * 10 + "  " + " " + " " + SIGNATURE)
+            frames.append(_phase_frame(style, "air", use_unicode, use_color, 80))
         elif phase < 0.5:
-            frames.append(_maybe_color("/////", HAZE_SILVER) + "  " + SIGNATURE)
+            frames.append(_phase_frame(style, "sweep", use_unicode, use_color, 80))
         elif phase < 0.75:
-            frames.append(_frame_slash(color, 80))
+            frames.append(_phase_frame(style, "ion", use_unicode, use_color, 80))
         else:
-            frames.append(_frame_slash(color, 80))
+            frames.append(render_seal(style=style, color="color" if use_color else "ascii", width=80, unicode=unicode))
     return frames
 
 
@@ -133,8 +214,8 @@ def play_animation(frames: List[str], stream=sys.stdout) -> None:
     enable_windows_ansi_best_effort()
     hide = "\x1b[?25l"
     show = "\x1b[?25h"
-    save = "\x1b[s"
-    restore = "\x1b[u"
+    save = "\x1b7"
+    restore = "\x1b8"
     try:
         stream.write(hide)
         stream.write(save)
@@ -143,7 +224,7 @@ def play_animation(frames: List[str], stream=sys.stdout) -> None:
             stream.write("\x1b[K")
             stream.write(frame + "\n")
             stream.flush()
-            time.sleep(0.033)
+            time.sleep(0.05)
     finally:
         stream.write(show)
         stream.flush()

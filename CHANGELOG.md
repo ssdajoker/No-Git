@@ -11,6 +11,9 @@ All notable changes to this project will be documented in this file.
 - Transport policy enforcement
 - harden bundle workflow and capsule helpers
 - add policy decide, GitEngine tests, and CI artifact checksums
+- add gauntlet workflow, locking, and capsule round-trip tests
+- gauntlet tiers, locking, capsule round-trip, and seal
+- photonic seal command, locking tweaks, and seal tests
 
 ### Changed
 - Simplify git engine and cleanup

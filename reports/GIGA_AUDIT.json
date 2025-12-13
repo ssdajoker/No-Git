@@ -1,0 +1,94 @@
+{
+  "axes": [
+    {
+      "axis": "AX1",
+      "fix": "Keep state timezone UTC; keep tag_prefix stable",
+      "reason": "State schema + invariants validated; derived outputs match",
+      "status": "+"
+    },
+    {
+      "axis": "AX2",
+      "fix": "Keep marker blocks and changelog ordered",
+      "reason": "Derivation stable and fix idempotent",
+      "status": "+"
+    },
+    {
+      "axis": "AX3",
+      "fix": "Keep mutators behind locks; no force push",
+      "reason": "Locks + atomic writes proven; verify/fix separated",
+      "status": "+"
+    },
+    {
+      "axis": "AX4",
+      "fix": "Keep adapter boundary clean; prefer GitEngine but mirror git CLI behavior",
+      "reason": "Adapter aligned with git CLI",
+      "status": "+"
+    },
+    {
+      "axis": "AX5",
+      "fix": "Print bundle guidance when network blocked",
+      "reason": "Offline path ready (bundle/capsule); remote ops opt-in",
+      "status": "+"
+    },
+    {
+      "axis": "AX6",
+      "fix": "Keep code/tests/docs aligned; prune unused helpers",
+      "reason": "File map coherent; no duplicate basenames",
+      "status": "+"
+    }
+  ],
+  "decision": [
+    "Goal: ship",
+    "- Drift: no",
+    "- Clean tree: no",
+    "- Network OK: no",
+    "Allowed ops:",
+    "  - push: no",
+    "  - handoff_bundle: yes",
+    "  - release: no",
+    "Recommendations:",
+    "  - Clean working tree before release/push",
+    "  - Create bundle via `nogit handoff bundle` or `nogit capsule build`"
+  ],
+  "fail_fast": [],
+  "file_map": {
+    "counts": {
+      "ci": 2,
+      "code": 19,
+      "docs": 4,
+      "other": 8,
+      "reports": 5,
+      "tests": 16,
+      "tools": 5
+    },
+    "duplicates": [],
+    "orphans": []
+  },
+  "header": {
+    "adapter": "GitEngineAdapter",
+    "ci_mode": "off",
+    "net_mode": "offline",
+    "phase": 3,
+    "sha": "9ff24d02ca63aa80009b942961182edd82b81f23",
+    "version": "0.1.0"
+  },
+  "next_phase": {
+    "P1": "ready",
+    "P2": "ready",
+    "P3": "ready",
+    "P4": "ready"
+  },
+  "perf": {
+    "derive_p50": "ok (<1s)",
+    "gauntlet_hint": "tier0-1 budget fast; tier3+ heavier",
+    "verify_p50": "heavy (>=1s)"
+  },
+  "scorecard": {
+    "AX1": "+",
+    "AX2": "+",
+    "AX3": "+",
+    "AX4": "+",
+    "AX5": "+",
+    "AX6": "+"
+  }
+}

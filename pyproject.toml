@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nogit"
+dynamic = ["version"]
+description = "No-git toolkit implementing derivation and enforcement pipeline."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "pyyaml>=6",
+]
+
+[project.scripts]
+nogit = "nogit.__main__:main"
+
+[project.optional-dependencies]
+dev = [
+  "build>=1",
+  "pytest>=7",
+]
+
+[tool.setuptools]
+packages = { find = { where = ["."], exclude = ["tests*", "tools*"] } }
+
+[tool.setuptools.dynamic]
+version = { attr = "nogit.version.__version__" }

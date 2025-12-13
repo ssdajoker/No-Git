@@ -8,24 +8,27 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout (full history + tags)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-      - name: Run tests
-        run: python -m pytest -q
+          python -m pip install '.[dev]'
       - name: Run nogit verify
-        run: python -m nogit verify --state nogit_state.yaml
-      - name: Run nogit endrun
-        run: python -m nogit endrun --state nogit_state.yaml || true
-      - name: Emit CI event
-        run: python -m nogit ci emit --state nogit_state.yaml --out reports/ci/nogit_ci_event.json
-      - name: Upload reports
+        run: python -m nogit verify
+      - name: Run nogit gauntlet tier 5 (json)
+        run: python -m nogit gauntlet --tier 5 --json
+      - name: Upload artifacts (reports, dist)
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nogit-reports
-          path: reports/**
+          name: nogit-artifacts
+          path: |
+            reports/**
+            dist/**
+          if-no-files-found: ignore
