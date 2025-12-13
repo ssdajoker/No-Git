@@ -1,0 +1,82 @@
+{
+  "axes": [
+    {
+      "axis": "AX1",
+      "evidence": [
+        "reports/proofs/install.log"
+      ],
+      "fix": "Run `python -m nogit audit --gam-ship --run` (writes reports/proofs/install.log)",
+      "reason": "Packaging config OK; install proof not recorded yet",
+      "status": "0"
+    },
+    {
+      "axis": "AX2",
+      "evidence": [
+        "reports/proofs/remote_git.log"
+      ],
+      "fix": "Keep remote proof log current",
+      "reason": "Remote git proof recorded (tag v0.1.0-gauntlet pushed)",
+      "status": "+"
+    },
+    {
+      "axis": "AX3",
+      "evidence": [
+        "reports/proofs/ci_run.txt"
+      ],
+      "fix": "Paste run URL + artifact names into reports/proofs/ci_run.txt",
+      "reason": "CI run proof incomplete (need run URL + artifact names)",
+      "status": "0"
+    },
+    {
+      "axis": "AX4",
+      "evidence": [
+        "dist/capsules/No-git Playground-0.1.0-9ff24d02ca63aa80009b942961182edd82b81f23"
+      ],
+      "fix": "Run `python -m nogit capsule build --seal` and keep dist/** for CI artifacts",
+      "reason": "Capsule present: No-git Playground-0.1.0-9ff24d02ca63aa80009b942961182edd82b81f23",
+      "status": "+"
+    },
+    {
+      "axis": "AX5",
+      "evidence": [
+        "reports/proofs/vault_backup.log"
+      ],
+      "fix": "Optional: implement nogit backup scan/init/export/restore or explicitly drop vault claim",
+      "reason": "Vault backup commands not implemented in this repo",
+      "status": "0"
+    },
+    {
+      "axis": "AX6",
+      "evidence": [],
+      "fix": "Run: `python -m nogit fix && python -m nogit verify && python -m nogit gauntlet --tier 5 --json && python -m nogit release`",
+      "reason": "Release rehearsal not recorded (no release tag present locally)",
+      "status": "0"
+    }
+  ],
+  "header": {
+    "branch": "codex/nogit-phase2-3",
+    "remote": "git@github.com:ssdajoker/No-Git.git",
+    "sha": "d873b15969cf496f9bfda11a4cb3d9b83aefb769",
+    "version": "0.1.0"
+  },
+  "profile": "GAM/1.0",
+  "proofs": {
+    "ci_run_txt": "reports/proofs/ci_run.txt",
+    "install_log": "reports/proofs/install.log",
+    "remote_git_log": "reports/proofs/remote_git.log",
+    "vault_backup_log": "reports/proofs/vault_backup.log"
+  },
+  "run": {
+    "run": false,
+    "strict": false
+  },
+  "scorecard": {
+    "AX1": "0",
+    "AX2": "+",
+    "AX3": "0",
+    "AX4": "+",
+    "AX5": "0",
+    "AX6": "0"
+  },
+  "steps": []
+}

@@ -41,3 +41,44 @@ Untracked files:
 no changes added to commit (use "git add" and/or "git commit -a")
 
 # git add -A && git commit (optional)
+[codex/nogit-phase2-3 d873b15] chore: network-on gauntlet proof
+ 35 files changed, 2380 insertions(+), 225 deletions(-)
+ create mode 100644 MANIFEST.in
+ create mode 100644 docs/NO_GIT_CHEAT_SHEET.md
+ create mode 100644 docs/ONBOARDING.md
+ create mode 100644 nogit/gam.py
+ create mode 100644 nogit/gauntlet.py
+ create mode 100644 nogit/giga.py
+ create mode 100644 nogit/version.py
+ create mode 100644 pyproject.toml
+ create mode 100644 reports/GIGA_AUDIT.json
+ create mode 100644 reports/GIGA_AUDIT.md
+ create mode 100644 reports/GIGA_SCORECARD.json
+ create mode 100644 reports/gauntlet/tier_0.json
+ create mode 100644 reports/gauntlet/tier_0.md
+ create mode 100644 reports/gauntlet/tier_5.json
+ create mode 100644 reports/gauntlet/tier_5.md
+ create mode 100644 reports/nogit_cohesion.md
+ create mode 100644 reports/proofs/remote_git.log
+ create mode 100644 scripts/smoke_install.sh
+ create mode 100644 tests/test_gam_ship_audit.py
+ create mode 100644 tests/test_gauntlet_tiers.py
+ create mode 100644 tests/test_giga_audit.py
+
+# git tag
+
+# git push
+remote: Invalid username or token. Password authentication is not supported for Git operations.
+fatal: Authentication failed for 'https://github.com/ssdajoker/No-Git/'
+
+# switching origin to ssh
+origin	git@github.com:ssdajoker/No-Git.git (fetch)
+origin	git@github.com:ssdajoker/No-Git.git (push)
+
+# push (ssh)
+To github.com:ssdajoker/No-Git.git
+ * [new branch]      HEAD -> codex/nogit-phase2-3
+ * [new tag]         v0.1.0-gauntlet -> v0.1.0-gauntlet
+
+# ls-remote (tag proof)
+ff7b2d133d654cbbc3a9f36b4e1538f23c7ad259	refs/tags/v0.1.0-gauntlet

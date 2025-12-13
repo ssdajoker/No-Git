@@ -1,0 +1,6 @@
+# Paste the GitHub Actions run URL and artifact names here.
+# Example:
+# run_url: https://github.com/<org>/<repo>/actions/runs/<id>
+# artifacts:
+# - nogit-artifacts
+# - nogit-artifacts-tier-5
